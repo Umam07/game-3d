@@ -8,6 +8,7 @@ import {
   createRsYarsiTower,
   createYarsiParkingDeck,
   createKosanBuilding,
+  createHalteYarsi,
 } from './assets/buildings/index.js';
 import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
 import { STREETLIFE_ASSET_CATALOG } from './assets/streetlife/index.js';
