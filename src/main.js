@@ -9,13 +9,20 @@ import {
   createYarsiParkingDeck,
 } from './assets/buildings/index.js';
 import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
+import { STREETLIFE_ASSET_CATALOG } from './assets/streetlife/index.js';
 import { loadYarsiGeoJson } from './world/osmProjection.js';
 import { buildOsmRoads } from './world/osmRoads.js';
 import { buildOsmBuildings } from './world/osmBuildings.js';
 import { buildOsmTraffic } from './world/osmTraffic.js';
+import { buildOsmStreetLife } from './world/osmStreetLife.js';
 import './styles.css';
 
-const ALL_ASSETS = [...BUILDING_ASSET_CATALOG, ...VEHICLE_ASSET_CATALOG, ...ROAD_ASSET_CATALOG];
+const ALL_ASSETS = [
+  ...BUILDING_ASSET_CATALOG,
+  ...VEHICLE_ASSET_CATALOG,
+  ...STREETLIFE_ASSET_CATALOG,
+  ...ROAD_ASSET_CATALOG,
+];
 
 const container = document.getElementById('app');
 
@@ -177,8 +184,16 @@ loadYarsiGeoJson()
 
     const osmTraffic = buildOsmTraffic(osmRoads.roadPolylines);
     networkGroup.add(osmTraffic.group);
-    networkGroup.userData.updateTraffic = osmTraffic.update;
     networkGroup.userData.trafficStats = osmTraffic.stats;
+
+    const osmStreetLife = buildOsmStreetLife(osmRoads.roadPolylines);
+    networkGroup.add(osmStreetLife.group);
+    networkGroup.userData.streetLifeStats = osmStreetLife.stats;
+
+    networkGroup.userData.updateTraffic = (dt) => {
+      osmTraffic.update(dt);
+      osmStreetLife.update(dt);
+    };
 
     if (currentMode === 'network') {
       focusCamera(osmCameraPos, osmCameraTarget);
@@ -188,6 +203,7 @@ loadYarsiGeoJson()
       roads: osmRoads.stats,
       buildings: osmBuildings.stats,
       traffic: osmTraffic.stats,
+      streetLife: osmStreetLife.stats,
       drawCalls: renderer.info.render.calls,
     };
   })
