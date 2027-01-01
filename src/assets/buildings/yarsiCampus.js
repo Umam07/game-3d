@@ -291,9 +291,26 @@ export function createRsYarsiTower({ width = 16, depth = 14, height = 32.5 } = {
 
   // Rooftop penthouse
   const mech = new THREE.Mesh(new THREE.BoxGeometry(width * 0.58, 2.0, depth * 0.52), roofMat);
-  mech.position.y = height + 1.4;
+  mech.position.set(0, height + 1.4, -depth * 0.14);
   mech.castShadow = true;
   group.add(mech);
+
+  // Iconic green rooftop helipad (matching aerial photo!)
+  const padR = Math.min(width, depth) * 0.28;
+  const pad = new THREE.Mesh(
+    new THREE.CylinderGeometry(padR, padR, 0.22, 24),
+    new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.85 }),
+  );
+  pad.position.set(0, height + 0.52, depth * 0.16);
+  group.add(pad);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(padR * 0.78, padR * 0.9, 24),
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(0, height + 0.66, depth * 0.16);
+  group.add(ring);
 
   return group;
 }

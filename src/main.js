@@ -107,37 +107,48 @@ const networkGroup = new THREE.Group();
 networkGroup.name = 'osm_world_network';
 scene.add(networkGroup);
 
-// Place hand-built Universitas YARSI & RS YARSI towers on their EXACT real OSM coordinates
-// Campus polygon edge along Jl. Letnan Jenderal Suprapto runs at -24.5° (rotY = PI + 0.428 faces NNW toward the highway)
+// Place cohesive Universitas YARSI & RS YARSI campus complex tightly together
+// matching real-life aerial layout (left: White Wing, center: Terracotta Main Tower,
+// tucked behind gap: White Parking Deck, right: Blue-White RS YARSI with helipad)
 const YARSI_ROT_Y = Math.PI + 0.428;
+const campusGroup = new THREE.Group();
+campusGroup.name = 'yarsi_real_campus_group';
+campusGroup.position.set(-135, 0, 398);
+campusGroup.rotation.y = YARSI_ROT_Y;
+networkGroup.add(campusGroup);
 
-// 1) Menara Utama Universitas YARSI (12 lt, real center: -110.4, 400.4)
-const yarsiMain = createYarsiMainTower({ width: 28, depth: 18, height: 38 });
-yarsiMain.position.set(-110.4, 0, 400.4);
-yarsiMain.rotation.y = YARSI_ROT_Y;
-networkGroup.add(yarsiMain);
+// Shared campus asphalt/plaza base underneath the tightly grouped towers
+const campusPlaza = new THREE.Mesh(
+  new THREE.BoxGeometry(126, 0.25, 48),
+  new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.92 }),
+);
+campusPlaza.position.set(10, 0.06, -1);
+campusPlaza.receiveShadow = true;
+campusGroup.add(campusPlaza);
 
-// 2) Sayap Putih / Gedung Timur YARSI (12 lt, real center: -61.4, 362.4)
-const yarsiEast = createYarsiWhiteWing({ width: 22, depth: 18, height: 37 });
-yarsiEast.position.set(-61.4, 0, 362.4);
-yarsiEast.rotation.y = YARSI_ROT_Y;
-networkGroup.add(yarsiEast);
+// 1) Left (East side): Sayap Putih UNIVERSITAS YARSI — snug against main tower
+const yarsiEast = createYarsiWhiteWing({ width: 22, depth: 24, height: 37 });
+yarsiEast.position.set(-30.5, 0, 0.5);
+campusGroup.add(yarsiEast);
 
-// 3) Gedung RS YARSI (15 lt, real center: -206.3, 435.5 — west side matching screenshot red cross!)
-const rsYarsi = createRsYarsiTower({ width: 32, depth: 22, height: 48 });
-rsYarsi.position.set(-206.3, 0, 435.5);
-rsYarsi.rotation.y = YARSI_ROT_Y;
-networkGroup.add(rsYarsi);
+// 2) Center: Menara Utama UNIVERSITAS YARSI (terracotta arches + drop-off canopy)
+const yarsiMain = createYarsiMainTower({ width: 36, depth: 24, height: 38 });
+yarsiMain.position.set(0, 0, 0);
+campusGroup.add(yarsiMain);
 
-// 4) Gedung Parkir Kampus (behind main tower, real center: -132.4, 448.9)
-const yarsiParking = createYarsiParkingDeck({ width: 22, depth: 15, height: 20 });
-yarsiParking.position.set(-132.4, 0, 448.9);
-yarsiParking.rotation.y = YARSI_ROT_Y;
-networkGroup.add(yarsiParking);
+// 3) Tucked between Main Tower & RS YARSI (recessed behind narrow driveway): Gedung Parkir
+const yarsiParking = createYarsiParkingDeck({ width: 20, depth: 22, height: 24 });
+yarsiParking.position.set(25, 0, -4.5);
+campusGroup.add(yarsiParking);
 
-// Aim default camera directly at Universitas YARSI & RS YARSI from across Jl. Letjen Suprapto!
-let osmCameraTarget = [-130, 14, 400];
-let osmCameraPos = [-235, 118, 165];
+// 4) Right (West side): RS YARSI (blue-white tower with rooftop helipad)
+const rsYarsi = createRsYarsiTower({ width: 34, depth: 26, height: 46 });
+rsYarsi.position.set(50, 0, -0.5);
+campusGroup.add(rsYarsi);
+
+// Aim default camera straight at the tight 3-tower front skyline from across Jl. Letjen Suprapto
+let osmCameraTarget = [-138, 18, 398];
+let osmCameraPos = [-205, 68, 225];
 
 loadYarsiGeoJson()
   .then((geoJson) => {
