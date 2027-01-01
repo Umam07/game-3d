@@ -338,11 +338,32 @@ function instanced(name, geo, items, { shadow = true, flatShading = false, rough
   return mesh;
 }
 
+function buildStreetLampGeo() {
+  const parts = [];
+  const pole = new THREE.CylinderGeometry(0.065, 0.1, 6.4, 7);
+  pole.translate(0, 3.2, 0);
+  parts.push(pole);
+
+  const arm = new THREE.BoxGeometry(0.08, 0.08, 1.65);
+  arm.translate(0, 6.35, 0.78);
+  parts.push(arm);
+
+  const head = new THREE.BoxGeometry(0.26, 0.1, 0.55);
+  head.translate(0, 6.32, 1.55);
+  parts.push(head);
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
 function roadside(roads) {
   const covered = roadIndex(roads);
   const kerbs = [];
   const walks = [];
+  const tactiles = [];
   const hedges = [];
+  const lamps = [];
   const trunks = [];
   const lowerCrowns = [];
   const upperCrowns = [];
@@ -367,10 +388,12 @@ function roadside(roads) {
         const q = at(p, side * (half + 0.15));
         if (!covered(q.x, q.z, r.id, 0.2)) kerbs.push({ ...q, y: 0.12, rot, color });
       }
-      // Trotoar di sisi kiri (sisi luar, lalu lintas Indonesia)
+      // Trotoar di sisi kiri (sisi luar, lalu lintas Indonesia) + guiding block kuning
       const s = at(p, -(half + 1.3));
       if (!covered(s.x, s.z, r.id, 1)) {
         walks.push({ ...s, y: 0.08, rot, color: n % 3 ? '#b5b1a8' : '#a8a49c' });
+        const tac = at(p, -(half + 0.92));
+        tactiles.push({ ...tac, y: 0.168, rot, color: '#eab308' });
       }
       // Semak median rendah di sisi kanan (tengah jalan protokol seperti foto Street View)
       if (n % 2 === 0) {
@@ -386,6 +409,15 @@ function roadside(roads) {
             color: hedgePalette[n % hedgePalette.length],
           });
         }
+      }
+    });
+
+    // Tiang lampu jalan PJU tiap 28m di tepi jalan protokol
+    walk(pts, 28, (p) => {
+      const q = at(p, -(half + 0.55));
+      if (!covered(q.x, q.z, r.id, 0.8)) {
+        const lampRot = Math.atan2(p.rx, p.rz);
+        lamps.push({ ...q, y: 0.12, rot: lampRot, color: '#8f97a3' });
       }
     });
 
@@ -426,7 +458,9 @@ function roadside(roads) {
   const out = [];
   if (kerbs.length) out.push(instanced('kerbs', new THREE.BoxGeometry(1, 0.24, 0.3), kerbs, { shadow: false }));
   if (walks.length) out.push(instanced('sidewalks', new THREE.BoxGeometry(1.05, 0.16, 2), walks, { shadow: false }));
+  if (tactiles.length) out.push(instanced('tactiles', new THREE.BoxGeometry(1.02, 0.02, 0.32), tactiles, { shadow: false, roughness: 0.78 }));
   if (hedges.length) out.push(instanced('hedges', new THREE.BoxGeometry(1, 0.85, 1), hedges, { shadow: false, roughness: 0.95 }));
+  if (lamps.length) out.push(instanced('street_lamps', buildStreetLampGeo(), lamps, { shadow: false, roughness: 0.5 }));
   if (trunks.length) {
     out.push(instanced('tree_trunks', buildBranchedTrunkGeo(), trunks, { shadow: false, roughness: 0.95 }));
     out.push(instanced('tree_crowns_lower', buildLushCanopyGeo(false), lowerCrowns, { shadow: false, flatShading: true, roughness: 0.88 }));

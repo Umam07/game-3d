@@ -20,7 +20,8 @@
       </div>
 
       <nav class="mode-switch" aria-label="Mode tampilan">
-        <button id="btn-network" class="active">Peta Dunia</button>
+        <button id="btn-ride" class="active">Naik Motor</button>
+        <button id="btn-network">Kamera Bebas</button>
         <button id="btn-catalog">Katalog Aset (30)</button>
       </nav>
     </header>
@@ -48,9 +49,35 @@
       </div>
     </section>
 
+    <!-- Bottom-left GPS Minimap & Speedometer (shown in Naik Motor & Kamera Bebas) -->
+    <section id="minimap-hud" class="minimap-hud">
+      <div class="minimap-box">
+        <canvas id="minimap-canvas" width="210" height="145"></canvas>
+      </div>
+      <div class="speedo-box">
+        <div class="speedo-main">
+          <span id="speed-value">0</span>
+          <span class="speedo-unit">km/jam</span>
+        </div>
+        <div class="speedo-sub">
+          <button id="btn-speed-mode" class="speed-chip" title="Ganti mode kecepatan (V)">
+            <span id="speed-mode-label">Normal</span> <kbd>V</kbd>
+          </button>
+          <button id="btn-pov" class="speed-chip" title="Ganti jarak kamera (C)">
+            POV <kbd>C</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Bottom controls hint -->
     <footer class="hud-bottom">
-      <div class="legend">
+      <div id="legend-ride" class="legend">
+        <span><strong>WASD / ↑↓←→</strong> Kendarai</span>
+        <span><strong>Shift</strong> Ngebut</span>
+        <span><strong>Spasi</strong> Rem</span>
+      </div>
+      <div id="legend-orbit" class="legend hidden">
         <span><strong>Drag Kiri</strong> Putar</span>
         <span><strong>Scroll</strong> Zoom</span>
         <span><strong>Drag Kanan</strong> Geser</span>
@@ -58,7 +85,7 @@
       <div class="env-controls">
         <button id="btn-traffic" class="btn-pill" title="Jalankan atau jeda lalu lintas">Traffic: Jalan</button>
         <button id="btn-time" class="btn-pill" title="Ganti suasana pencahayaan">Siang</button>
-        <button id="btn-reset" class="btn-pill" title="Reset kamera">Reset Kamera</button>
+        <button id="btn-reset" class="btn-pill" title="Reset posisi / kamera">Reset</button>
       </div>
     </footer>
 

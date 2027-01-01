@@ -190,8 +190,8 @@ export function buildOsmTraffic(roadPolylines = []) {
   // 1) TransJakarta Buses across dedicated `busway` corridors (including Koridor 2 in front of YARSI!)
   const busSpecs = [];
   if (buswayRoads.length > 0) {
-    const activeBusways = buswayRoads.slice(0, Math.min(6, buswayRoads.length));
-    const busCount = 12;
+    const activeBusways = buswayRoads.slice(0, Math.min(8, buswayRoads.length));
+    const busCount = 16;
     for (let i = 0; i < busCount; i++) {
       const poly = activeBusways[i % activeBusways.length];
       const dir = poly.oneway === -1 ? -1 : 1;
@@ -201,15 +201,17 @@ export function buildOsmTraffic(roadPolylines = []) {
         dir,
         speed: 11.5 + (i % 3) * 1.2,
         laneOffset: 0, // dedicated single-lane busway
+        x: 0,
+        z: 0,
       });
     }
     createPool('osm_traffic_transjakarta', createTransjakartaBus(), busSpecs);
   }
 
-  // 2) City Cars (white base baked so per-instance colors pop!)
+  // 2) City Cars / Hyundai IONIQ 5 (white base baked so per-instance colors pop!)
   const carSpecs = [];
   if (carRoads.length > 0) {
-    const carCount = 30;
+    const carCount = 54;
     for (let i = 0; i < carCount; i++) {
       const poly = carRoads[i % carRoads.length];
       let dir;
@@ -221,9 +223,11 @@ export function buildOsmTraffic(roadPolylines = []) {
         poly,
         dist: ((i * 0.37) % 1) * poly.totalLength,
         dir,
-        speed: 13 + (i % 5) * 2.1,
+        speed: 12.5 + (i % 5) * 2.0,
         laneOffset: poly.oneway !== 0 ? poly.width * 0.16 : poly.width * 0.24,
         tint: CAR_COLORS[i % CAR_COLORS.length],
+        x: 0,
+        z: 0,
       });
     }
     createPool('osm_traffic_cars', createCityCar({ color: 0xffffff }), carSpecs, {
@@ -234,7 +238,7 @@ export function buildOsmTraffic(roadPolylines = []) {
   // 3) Ojol Riders (iconic green rider, nimble left-lane offset)
   const ojolSpecs = [];
   if (ojolRoads.length > 0) {
-    const ojolCount = 30;
+    const ojolCount = 60;
     for (let i = 0; i < ojolCount; i++) {
       const poly = ojolRoads[i % ojolRoads.length];
       let dir;
@@ -246,12 +250,16 @@ export function buildOsmTraffic(roadPolylines = []) {
         poly,
         dist: ((i * 0.53 + 0.19) % 1) * poly.totalLength,
         dir,
-        speed: 14.5 + (i % 4) * 2.4,
+        speed: 14.0 + (i % 4) * 2.2,
         laneOffset: poly.oneway !== 0 ? poly.width * 0.28 : poly.width * 0.3,
+        x: 0,
+        z: 0,
       });
     }
     createPool('osm_traffic_ojol', createOjolMotor(), ojolSpecs);
   }
+
+  const allSpecs = [...busSpecs, ...carSpecs, ...ojolSpecs];
 
   function update(dt) {
     for (const pool of allPools) {
@@ -263,6 +271,8 @@ export function buildOsmTraffic(roadPolylines = []) {
         if (s.dir < 0 && s.dist < 0) s.dist += s.poly.totalLength;
 
         const pose = samplePolyline(s.poly, s.dist, s.dir, s.laneOffset);
+        s.x = pose.x;
+        s.z = pose.z;
         dummy.position.set(pose.x, pose.y, pose.z);
         dummy.rotation.set(0, Math.atan2(pose.ux, pose.uz), 0);
         dummy.scale.setScalar(1);
@@ -276,8 +286,9 @@ export function buildOsmTraffic(roadPolylines = []) {
   return {
     group,
     update,
+    getPositions: () => allSpecs,
     stats: {
-      totalVehicles: busSpecs.length + carSpecs.length + ojolSpecs.length,
+      totalVehicles: allSpecs.length,
       busCount: busSpecs.length,
       carCount: carSpecs.length,
       ojolCount: ojolSpecs.length,

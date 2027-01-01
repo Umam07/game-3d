@@ -244,7 +244,7 @@ export function buildOsmStreetLife(roadPolylines = []) {
   const activePaths = nearCampusPaths.length >= 4 ? nearCampusPaths : paths.slice(0, 12);
 
   // === 1. Animated Pedestrians with Backpacks (6 InstancedMeshes) ===
-  const PED_COUNT = Math.min(64, Math.max(24, activePaths.length * 5));
+  const PED_COUNT = Math.min(140, Math.max(48, activePaths.length * 10));
   const walkers = [];
 
   if (activePaths.length > 0) {
@@ -375,22 +375,22 @@ export function buildOsmStreetLife(roadPolylines = []) {
   ];
 
   const placedStalls = [];
-  const MAX_STALLS = 12;
+  const MAX_STALLS = 26;
 
   for (const path of activePaths) {
     if (placedStalls.length >= MAX_STALLS) break;
-    if (path.totalLength < 60) continue;
+    if (path.totalLength < 45) continue;
 
-    for (let d = 28; d < path.totalLength - 24 && placedStalls.length < MAX_STALLS; d += 58) {
+    for (let d = 18; d < path.totalLength - 18 && placedStalls.length < MAX_STALLS; d += 34) {
       const sample = sampleSidewalk(path, d, 1, 1.35);
-      // Keep stalls within ~380m of Universitas YARSI so they're lively and visible
-      if (Math.hypot(sample.x - CAMPUS_CENTER.x, sample.z - CAMPUS_CENTER.z) > 380) continue;
+      // Keep stalls within ~520m of Universitas YARSI so the street feels lively & bustling
+      if (Math.hypot(sample.x - CAMPUS_CENTER.x, sample.z - CAMPUS_CENTER.z) > 520) continue;
       // Don't place inside the main YARSI tower footprint
-      if (Math.hypot(sample.x - CAMPUS_CENTER.x, sample.z - CAMPUS_CENTER.z) < 48) continue;
+      if (Math.hypot(sample.x - CAMPUS_CENTER.x, sample.z - CAMPUS_CENTER.z) < 46) continue;
       // Don't overlap intersecting roads
-      if (covered(sample.x, sample.z, path.id, 2.1)) continue;
-      // Keep minimum spacing between stalls
-      if (placedStalls.some((p) => Math.hypot(p.x - sample.x, p.z - sample.z) < 24)) continue;
+      if (covered(sample.x, sample.z, path.id, 2.0)) continue;
+      // Keep comfortable spacing between stalls
+      if (placedStalls.some((p) => Math.hypot(p.x - sample.x, p.z - sample.z) < 18)) continue;
 
       const preset = STALL_PRESETS[placedStalls.length % STALL_PRESETS.length];
       const stall =

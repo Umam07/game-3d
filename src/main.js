@@ -15,6 +15,8 @@ import { buildOsmRoads } from './world/osmRoads.js';
 import { buildOsmBuildings } from './world/osmBuildings.js';
 import { buildOsmTraffic } from './world/osmTraffic.js';
 import { buildOsmStreetLife } from './world/osmStreetLife.js';
+import { createPlayerMotorController } from './world/playerMotor.js';
+import { createMinimap } from './ui/minimap.js';
 import './styles.css';
 
 const ALL_ASSETS = [
@@ -33,14 +35,14 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.08;
 container.appendChild(renderer.domElement);
 
 // Scene
 const scene = new THREE.Scene();
 
-// Camera (near=3.0, far=9000 balances 4.2km map scale with crisp depth precision)
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 3.0, 9000);
+// Camera (near=0.4 keeps close third-person motorbike POV crisp without clipping!)
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.4, 7000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
@@ -48,8 +50,42 @@ controls.maxPolarAngle = Math.PI / 2 - 0.04;
 controls.minDistance = 4;
 controls.maxDistance = 5200;
 
+// Procedural cloudy Jakarta sky dome
+function makeSkyTexture(topHex, horizonHex, cloudAlpha = 0.35) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, topHex);
+  grad.addColorStop(0.55, horizonHex);
+  grad.addColorStop(1, horizonHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  if (cloudAlpha > 0) {
+    for (let i = 0; i < 42; i++) {
+      const x = (i * 89 + 37) % 512;
+      const y = 38 + ((i * 53) % 88);
+      const rx = 28 + ((i * 31) % 62);
+      const ry = 8 + ((i * 19) % 16);
+      ctx.fillStyle = `rgba(255, 255, 255, ${cloudAlpha * (0.45 + (i % 4) * 0.14)})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const skyMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(4800, 24, 16), skyMat);
+scene.add(skyDome);
+
 // Lighting presets (Siang / Sore / Malam) — bright natural Jakarta daylight
-const hemiLight = new THREE.HemisphereLight(0xcfe4ff, 0x8a8275, 1.4);
+const hemiLight = new THREE.HemisphereLight(0xcfe4ff, 0x8a8275, 1.45);
 scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight(0xfff2dd, 2.5);
@@ -57,35 +93,42 @@ sunLight.position.set(200, 300, 150);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 20;
-sunLight.shadow.camera.far = 900;
-const d = 160;
+sunLight.shadow.camera.far = 700;
+const d = 140;
 sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
 sunLight.shadow.camera.bottom = -d;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
+scene.add(sunLight.target);
 
 const TIME_MODES = [
   {
     name: 'Siang',
     sky: 0x9bc7f5,
-    fog: 0xbfd6ee,
-    fogNear: 400,
-    fogFar: 1800,
+    skyTop: '#6da8e6',
+    skyHorizon: '#d7e8f7',
+    cloudAlpha: 0.42,
+    fog: 0xcbe0f2,
+    fogNear: 320,
+    fogFar: 1700,
     sunColor: 0xfff2dd,
     sunIntensity: 2.5,
     sunPos: [200, 300, 150],
     hemiSky: 0xcfe4ff,
     hemiGround: 0x8a8275,
-    hemiIntensity: 1.4,
+    hemiIntensity: 1.45,
   },
   {
     name: 'Sore',
     sky: 0xf4a261,
+    skyTop: '#6a7ba2',
+    skyHorizon: '#f6c192',
+    cloudAlpha: 0.3,
     fog: 0xf6cba0,
-    fogNear: 350,
-    fogFar: 1650,
+    fogNear: 300,
+    fogFar: 1600,
     sunColor: 0xffb36b,
     sunIntensity: 2.1,
     sunPos: [-220, 95, 130],
@@ -96,9 +139,12 @@ const TIME_MODES = [
   {
     name: 'Malam',
     sky: 0x0f172a,
+    skyTop: '#060a14',
+    skyHorizon: '#1e293b',
+    cloudAlpha: 0.08,
     fog: 0x1e293b,
-    fogNear: 300,
-    fogFar: 1500,
+    fogNear: 260,
+    fogFar: 1400,
     sunColor: 0x93c5fd,
     sunIntensity: 0.65,
     sunPos: [-120, 200, -140],
@@ -112,6 +158,9 @@ let timeIndex = 0;
 function applyTimeMode(idx) {
   const mode = TIME_MODES[idx];
   scene.background = new THREE.Color(mode.sky);
+  if (skyMat.map) skyMat.map.dispose();
+  skyMat.map = makeSkyTexture(mode.skyTop, mode.skyHorizon, mode.cloudAlpha);
+  skyMat.needsUpdate = true;
   scene.fog = new THREE.Fog(mode.fog, mode.fogNear, mode.fogFar);
   sunLight.color.setHex(mode.sunColor);
   sunLight.intensity = mode.sunIntensity;
@@ -167,7 +216,13 @@ const rsYarsi = createRsYarsiTower({ width: 34, depth: 26, height: 46 });
 rsYarsi.position.set(50, 0, -0.5);
 campusGroup.add(rsYarsi);
 
-// Aim default camera straight at the tight 3-tower front skyline from across Jl. Letjen Suprapto
+// Playable third-person motorbike + real-time GPS minimap
+const playerMotor = createPlayerMotorController();
+networkGroup.add(playerMotor.group);
+const minimap = createMinimap(document.getElementById('minimap-canvas'));
+let getTrafficPositions = () => [];
+
+// Aim free-camera straight at the tight 3-tower front skyline from across Jl. Letjen Suprapto
 let osmCameraTarget = [-138, 18, 398];
 let osmCameraPos = [-205, 68, 225];
 
@@ -177,6 +232,7 @@ loadYarsiGeoJson()
     networkGroup.add(osmRoads.group);
     networkGroup.userData.roadPolylines = osmRoads.roadPolylines;
     networkGroup.userData.osmStats = osmRoads.stats;
+    minimap.setRoads(osmRoads.roadPolylines);
 
     const osmBuildings = buildOsmBuildings(geoJson);
     networkGroup.add(osmBuildings.group);
@@ -185,6 +241,7 @@ loadYarsiGeoJson()
     const osmTraffic = buildOsmTraffic(osmRoads.roadPolylines);
     networkGroup.add(osmTraffic.group);
     networkGroup.userData.trafficStats = osmTraffic.stats;
+    getTrafficPositions = osmTraffic.getPositions;
 
     const osmStreetLife = buildOsmStreetLife(osmRoads.roadPolylines);
     networkGroup.add(osmStreetLife.group);
@@ -273,17 +330,25 @@ ALL_ASSETS.forEach((item, index) => {
 });
 
 // UI Elements
+const btnRide = document.getElementById('btn-ride');
 const btnNetwork = document.getElementById('btn-network');
 const btnCatalog = document.getElementById('btn-catalog');
 const catalogPanel = document.getElementById('catalog-panel');
 const assetListEl = document.getElementById('asset-list');
 const inspectorCard = document.getElementById('inspector-card');
+const minimapHud = document.getElementById('minimap-hud');
+const legendRide = document.getElementById('legend-ride');
+const legendOrbit = document.getElementById('legend-orbit');
+const speedValueEl = document.getElementById('speed-value');
+const speedModeLabelEl = document.getElementById('speed-mode-label');
+const btnSpeedMode = document.getElementById('btn-speed-mode');
+const btnPov = document.getElementById('btn-pov');
 const btnGridAll = document.getElementById('btn-grid-all');
 const btnBackGrid = document.getElementById('btn-back-grid');
 const btnTime = document.getElementById('btn-time');
 const btnReset = document.getElementById('btn-reset');
 
-let currentMode = 'network'; // 'network' | 'catalog' | 'isolate'
+let currentMode = 'ride'; // 'ride' | 'network' | 'catalog' | 'isolate'
 let selectedAssetId = null;
 
 function focusCamera(pos, target) {
@@ -292,16 +357,38 @@ function focusCamera(pos, target) {
   controls.update();
 }
 
+function showRideMode() {
+  currentMode = 'ride';
+  selectedAssetId = null;
+  networkGroup.visible = true;
+  catalogGroup.visible = false;
+  isolateGroup.visible = false;
+  controls.enabled = false;
+  btnRide.classList.add('active');
+  btnNetwork.classList.remove('active');
+  btnCatalog.classList.remove('active');
+  catalogPanel.classList.add('hidden');
+  inspectorCard.classList.add('hidden');
+  minimapHud.classList.remove('hidden');
+  legendRide.classList.remove('hidden');
+  legendOrbit.classList.add('hidden');
+}
+
 function showNetworkMode() {
   currentMode = 'network';
   selectedAssetId = null;
   networkGroup.visible = true;
   catalogGroup.visible = false;
   isolateGroup.visible = false;
+  controls.enabled = true;
+  btnRide.classList.remove('active');
   btnNetwork.classList.add('active');
   btnCatalog.classList.remove('active');
   catalogPanel.classList.add('hidden');
   inspectorCard.classList.add('hidden');
+  minimapHud.classList.remove('hidden');
+  legendRide.classList.add('hidden');
+  legendOrbit.classList.remove('hidden');
   focusCamera(osmCameraPos, osmCameraTarget);
 }
 
@@ -311,10 +398,15 @@ function showCatalogGridMode() {
   networkGroup.visible = false;
   catalogGroup.visible = true;
   isolateGroup.visible = false;
+  controls.enabled = true;
+  btnRide.classList.remove('active');
   btnNetwork.classList.remove('active');
   btnCatalog.classList.add('active');
   catalogPanel.classList.remove('hidden');
   inspectorCard.classList.add('hidden');
+  minimapHud.classList.add('hidden');
+  legendRide.classList.add('hidden');
+  legendOrbit.classList.remove('hidden');
   renderAssetList();
   focusCamera([-32, 148, 178], [-32, 0, 8]);
 }
@@ -325,6 +417,7 @@ function showIsolateAsset(asset) {
   networkGroup.visible = false;
   catalogGroup.visible = false;
   isolateGroup.visible = true;
+  controls.enabled = true;
 
   // Clear previous isolated mesh (keep grid helper at index 0)
   while (isolateGroup.children.length > 1) {
@@ -340,6 +433,7 @@ function showIsolateAsset(asset) {
   document.getElementById('insp-id').textContent = asset.id;
   inspectorCard.classList.remove('hidden');
   catalogPanel.classList.remove('hidden');
+  minimapHud.classList.add('hidden');
   renderAssetList();
 
   const d = asset.cameraDist || 22;
@@ -364,10 +458,13 @@ function renderAssetList() {
 }
 
 // Wire buttons
+btnRide.addEventListener('click', showRideMode);
 btnNetwork.addEventListener('click', showNetworkMode);
 btnCatalog.addEventListener('click', showCatalogGridMode);
 btnGridAll.addEventListener('click', showCatalogGridMode);
 btnBackGrid.addEventListener('click', showCatalogGridMode);
+btnSpeedMode.addEventListener('click', () => playerMotor.cycleSpeedMode());
+btnPov.addEventListener('click', () => playerMotor.cycleCamMode());
 
 btnTime.addEventListener('click', () => {
   timeIndex = (timeIndex + 1) % TIME_MODES.length;
@@ -375,7 +472,8 @@ btnTime.addEventListener('click', () => {
 });
 
 btnReset.addEventListener('click', () => {
-  if (currentMode === 'network') showNetworkMode();
+  if (currentMode === 'ride') playerMotor.resetPosition();
+  else if (currentMode === 'network') showNetworkMode();
   else if (currentMode === 'catalog') showCatalogGridMode();
   else if (selectedAssetId) {
     const found = ALL_ASSETS.find((a) => a.id === selectedAssetId);
@@ -390,8 +488,8 @@ btnTraffic.addEventListener('click', () => {
   btnTraffic.textContent = trafficRunning ? 'Traffic: Jalan' : 'Traffic: Jeda';
 });
 
-// Start in Peta Dunia mode
-showNetworkMode();
+// Start directly in Naik Motor third-person POV mode!
+showRideMode();
 
 // Resize handling
 window.addEventListener('resize', () => {
@@ -402,13 +500,37 @@ window.addEventListener('resize', () => {
 
 // Render loop
 const clock = new THREE.Clock();
+let minimapTimer = 0;
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+
   if (trafficRunning && networkGroup.visible && networkGroup.userData.updateTraffic) {
     networkGroup.userData.updateTraffic(dt);
   }
-  controls.update();
+
+  const isRiding = currentMode === 'ride';
+  playerMotor.update(dt, camera, sunLight, isRiding);
+
+  if (!isRiding) {
+    controls.update();
+  }
+
+  // Keep sky dome centered around camera
+  skyDome.position.copy(camera.position);
+
+  // Update speedometer & GPS minimap (~20 fps for zero overhead)
+  if (networkGroup.visible) {
+    speedValueEl.textContent = playerMotor.getSpeedKmh();
+    speedModeLabelEl.textContent = playerMotor.getSpeedModeLabel();
+    minimapTimer += dt;
+    if (minimapTimer >= 0.05) {
+      minimapTimer = 0;
+      minimap.draw(playerMotor.state, getTrafficPositions());
+    }
+  }
+
   renderer.render(scene, camera);
 }
 animate();
