@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Open World — Universitas YARSI 3D (Tahap 2)</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f172a'/%3E%3Cpath d='M9 28L13 4h6l4 24z' fill='%23475569'/%3E%3Cpath d='M16 6v5m0 3v5m0 3v4' stroke='%23facc15' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- Top header HUD -->
+    <header class="hud-top">
+      <div class="brand">
+        <span class="badge">TAHAP 2</span>
+        <div>
+          <h1>Open World — Universitas YARSI</h1>
+          <p>Jalan + Busway · Kompleks Kampus YARSI · RS YARSI · Drop-Off</p>
+        </div>
+      </div>
+
+      <nav class="mode-switch" aria-label="Mode tampilan">
+        <button id="btn-network" class="active">Peta Dunia</button>
+        <button id="btn-catalog">Katalog Aset (22)</button>
+      </nav>
+    </header>
+
+    <!-- Floating asset list sidebar (shown in Catalog Mode) -->
+    <aside id="catalog-panel" class="catalog-panel hidden">
+      <div class="panel-header">
+        <h2>Daftar Aset Modular</h2>
+        <button id="btn-grid-all" class="btn-mini">Lihat Semua</button>
+      </div>
+      <div id="asset-list" class="asset-list"></div>
+    </aside>
+
+    <!-- Inspector info card (shown when a single asset is selected) -->
+    <section id="inspector-card" class="inspector-card hidden">
+      <div class="inspector-top">
+        <span id="insp-category" class="chip">Jalan Utama</span>
+        <span id="insp-size" class="size-tag">24 × 24 m</span>
+      </div>
+      <h3 id="insp-name">Jl. Protokol + Busway</h3>
+      <p id="insp-desc"></p>
+      <div class="inspector-actions">
+        <code id="insp-id">road_arterial_busway</code>
+        <button id="btn-back-grid" class="btn-mini">Kembali ke Grid</button>
+      </div>
+    </section>
+
+    <!-- Bottom controls hint -->
+    <footer class="hud-bottom">
+      <div class="legend">
+        <span><strong>Drag Kiri</strong> Putar</span>
+        <span><strong>Scroll</strong> Zoom</span>
+        <span><strong>Drag Kanan</strong> Geser</span>
+      </div>
+      <div class="env-controls">
+        <button id="btn-time" class="btn-pill" title="Ganti suasana pencahayaan">Siang</button>
+        <button id="btn-reset" class="btn-pill" title="Reset kamera">Reset Kamera</button>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
