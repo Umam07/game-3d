@@ -5,6 +5,7 @@ import { BUILDING_ASSET_CATALOG, createYarsiCampusComplex } from './assets/build
 import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
 import { loadYarsiGeoJson } from './world/osmProjection.js';
 import { buildOsmRoads } from './world/osmRoads.js';
+import { buildOsmBuildings } from './world/osmBuildings.js';
 import './styles.css';
 
 const ALL_ASSETS = [...BUILDING_ASSET_CATALOG, ...VEHICLE_ASSET_CATALOG, ...ROAD_ASSET_CATALOG];
@@ -114,16 +115,21 @@ loadYarsiGeoJson()
     networkGroup.userData.roadPolylines = osmRoads.roadPolylines;
     networkGroup.userData.osmStats = osmRoads.stats;
 
+    const osmBuildings = buildOsmBuildings(geoJson);
+    networkGroup.add(osmBuildings.group);
+    networkGroup.userData.buildingStats = osmBuildings.stats;
+
     const b = osmRoads.stats.bounds;
     osmCameraTarget = [b.centerX, 0, b.centerZ * 0.65];
-    osmCameraPos = [b.centerX - 650, 1150, b.centerZ * 0.65 + 1150];
+    osmCameraPos = [b.centerX - 650, 920, b.centerZ * 0.65 + 1020];
 
     if (currentMode === 'network') {
       focusCamera(osmCameraPos, osmCameraTarget);
     }
 
     window.__OSM_STATS__ = {
-      ...osmRoads.stats,
+      roads: osmRoads.stats,
+      buildings: osmBuildings.stats,
       drawCalls: renderer.info.render.calls,
     };
   })
