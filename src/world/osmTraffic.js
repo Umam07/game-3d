@@ -202,18 +202,19 @@ export function buildOsmTraffic(roadPolylines = []) {
     return pool;
   }
 
-  // 1) TransJakarta Buses on dedicated `busway` corridor
+  // 1) TransJakarta Buses across dedicated `busway` corridors (including Koridor 2 in front of YARSI!)
   const busSpecs = [];
   if (buswayRoads.length > 0) {
-    const busCount = 8;
+    const activeBusways = buswayRoads.slice(0, Math.min(6, buswayRoads.length));
+    const busCount = 12;
     for (let i = 0; i < busCount; i++) {
-      const poly = buswayRoads[0];
+      const poly = activeBusways[i % activeBusways.length];
       const dir = poly.oneway === -1 ? -1 : 1;
       busSpecs.push({
         poly,
-        dist: ((i + 0.5) / busCount) * poly.totalLength,
+        dist: ((Math.floor(i / activeBusways.length) + 0.35) / Math.ceil(busCount / activeBusways.length)) * poly.totalLength,
         dir,
-        speed: 11.5 + (i % 2) * 1.4,
+        speed: 11.5 + (i % 3) * 1.2,
         laneOffset: 0, // dedicated single-lane busway
       });
     }

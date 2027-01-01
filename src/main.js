@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ROAD_ASSET_CATALOG } from './assets/roads/index.js';
-import { BUILDING_ASSET_CATALOG, createYarsiCampusComplex } from './assets/buildings/index.js';
+import {
+  BUILDING_ASSET_CATALOG,
+  createYarsiMainTower,
+  createYarsiWhiteWing,
+  createRsYarsiTower,
+  createYarsiParkingDeck,
+} from './assets/buildings/index.js';
 import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
 import { loadYarsiGeoJson } from './world/osmProjection.js';
 import { buildOsmRoads } from './world/osmRoads.js';
@@ -101,13 +107,37 @@ const networkGroup = new THREE.Group();
 networkGroup.name = 'osm_world_network';
 scene.add(networkGroup);
 
-// Keep hand-built Universitas YARSI & RS YARSI complex (do NOT replace with extrusion)
-const yarsiComplex = createYarsiCampusComplex();
-yarsiComplex.position.set(0, 0, 0);
-networkGroup.add(yarsiComplex);
+// Place hand-built Universitas YARSI & RS YARSI towers on their EXACT real OSM coordinates
+// Campus polygon edge along Jl. Letnan Jenderal Suprapto runs at -24.5° (rotY = PI + 0.428 faces NNW toward the highway)
+const YARSI_ROT_Y = Math.PI + 0.428;
 
-let osmCameraTarget = [650, 0, 1600];
-let osmCameraPos = [-450, 1150, 2450];
+// 1) Menara Utama Universitas YARSI (12 lt, real center: -110.4, 400.4)
+const yarsiMain = createYarsiMainTower({ width: 28, depth: 18, height: 38 });
+yarsiMain.position.set(-110.4, 0, 400.4);
+yarsiMain.rotation.y = YARSI_ROT_Y;
+networkGroup.add(yarsiMain);
+
+// 2) Sayap Putih / Gedung Timur YARSI (12 lt, real center: -61.4, 362.4)
+const yarsiEast = createYarsiWhiteWing({ width: 22, depth: 18, height: 37 });
+yarsiEast.position.set(-61.4, 0, 362.4);
+yarsiEast.rotation.y = YARSI_ROT_Y;
+networkGroup.add(yarsiEast);
+
+// 3) Gedung RS YARSI (15 lt, real center: -206.3, 435.5 — west side matching screenshot red cross!)
+const rsYarsi = createRsYarsiTower({ width: 32, depth: 22, height: 48 });
+rsYarsi.position.set(-206.3, 0, 435.5);
+rsYarsi.rotation.y = YARSI_ROT_Y;
+networkGroup.add(rsYarsi);
+
+// 4) Gedung Parkir Kampus (behind main tower, real center: -132.4, 448.9)
+const yarsiParking = createYarsiParkingDeck({ width: 22, depth: 15, height: 20 });
+yarsiParking.position.set(-132.4, 0, 448.9);
+yarsiParking.rotation.y = YARSI_ROT_Y;
+networkGroup.add(yarsiParking);
+
+// Aim default camera directly at Universitas YARSI & RS YARSI from across Jl. Letjen Suprapto!
+let osmCameraTarget = [-130, 14, 400];
+let osmCameraPos = [-235, 118, 165];
 
 loadYarsiGeoJson()
   .then((geoJson) => {
@@ -124,10 +154,6 @@ loadYarsiGeoJson()
     networkGroup.add(osmTraffic.group);
     networkGroup.userData.updateTraffic = osmTraffic.update;
     networkGroup.userData.trafficStats = osmTraffic.stats;
-
-    const b = osmRoads.stats.bounds;
-    osmCameraTarget = [b.centerX, 0, b.centerZ * 0.65];
-    osmCameraPos = [b.centerX - 650, 920, b.centerZ * 0.65 + 1020];
 
     if (currentMode === 'network') {
       focusCamera(osmCameraPos, osmCameraTarget);

@@ -62,13 +62,29 @@ function pickRoofTint(props, idx) {
 }
 
 function isHandbuiltYarsiFeature(props, pts) {
-  const name = String(props.name || '').toLowerCase();
-  if (name.includes('yarsi')) return true;
-  // Exclude footprint overlapping hand-built Universitas YARSI & RS YARSI complex around origin (0, 0)
+  const b = String(props.building || '').toLowerCase();
+  const a = String(props.amenity || '').toLowerCase();
+  // Always keep Masjid Jami Yarsi and surrounding hospitals/schools as real OSM extrusions
+  if (b === 'mosque' || a === 'place_of_worship') return false;
+
+  // Replace the 4 main large university/hospital tower footprints inside the real Universitas YARSI campus box
+  // (RS YARSI at -206,435 | Main Tower at -110,400 | East Wing at -61,362 | Parking at -132,449)
+  let cx = 0;
+  let cz = 0;
   for (const p of pts) {
-    if (p.x > -34 && p.x < 36 && p.z > -26 && p.z < 20) return true;
+    cx += p.x;
+    cz += p.z;
   }
-  return false;
+  cx /= pts.length;
+  cz /= pts.length;
+
+  const isTowerSpot =
+    (Math.hypot(cx - -206.3, cz - 435.5) < 42 && b === 'university') ||
+    (Math.hypot(cx - -110.4, cz - 400.4) < 34 && b === 'university') ||
+    (Math.hypot(cx - -61.4, cz - 362.4) < 28 && b === 'university') ||
+    (Math.hypot(cx - -132.4, cz - 448.9) < 24 && b === 'university');
+
+  return isTowerSpot;
 }
 
 /**
