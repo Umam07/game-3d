@@ -92,7 +92,7 @@ export function createMinimap(canvasEl) {
       ctx.stroke();
     }
 
-    // Universitas YARSI landmark glow dot
+    // Universitas YARSI landmark glow dot (red)
     const yx = (CAMPUS_POS.x - px) * SCALE;
     const yz = (CAMPUS_POS.z - pz) * SCALE;
     ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
@@ -106,6 +106,28 @@ export function createMinimap(canvasEl) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+
+    // Kosan Mahasiswa home pin (blue)
+    const kx = (-172 - px) * SCALE;
+    const kz = (526 - pz) * SCALE;
+    ctx.fillStyle = '#0ea5e9';
+    ctx.beginPath();
+    ctx.arc(kx, kz, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // Parked motorbike marker when walking on foot
+    if (!playerState.isMounted && playerState.bikeX !== undefined) {
+      const bx = (playerState.bikeX - px) * SCALE;
+      const bz = (playerState.bikeZ - pz) * SCALE;
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(bx - 3.5, bz - 3.5, 7, 7);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx - 3.5, bz - 3.5, 7, 7);
+    }
 
     // Live nearby traffic blips
     ctx.fillStyle = '#facc15';

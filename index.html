@@ -20,7 +20,7 @@
       </div>
 
       <nav class="mode-switch" aria-label="Mode tampilan">
-        <button id="btn-ride" class="active">Naik Motor</button>
+        <button id="btn-ride" class="active">Main (Kosan)</button>
         <button id="btn-network">Kamera Bebas</button>
         <button id="btn-catalog">Katalog Aset (30)</button>
       </nav>
@@ -49,7 +49,12 @@
       </div>
     </section>
 
-    <!-- Bottom-left GPS Minimap & Speedometer (shown in Naik Motor & Kamera Bebas) -->
+    <!-- Floating Mount / Dismount Interaction Prompt -->
+    <button id="interact-prompt" class="interact-prompt hidden">
+      Tekan <kbd>E</kbd> untuk Naik Motor
+    </button>
+
+    <!-- Bottom-left GPS Minimap & Speedometer (shown in Main & Kamera Bebas) -->
     <section id="minimap-hud" class="minimap-hud">
       <div class="minimap-box">
         <canvas id="minimap-canvas" width="210" height="145"></canvas>
@@ -61,7 +66,7 @@
         </div>
         <div class="speedo-sub">
           <button id="btn-speed-mode" class="speed-chip" title="Ganti mode kecepatan (V)">
-            <span id="speed-mode-label">Normal</span> <kbd>V</kbd>
+            <span id="speed-mode-label">Jalan Kaki</span> <kbd>V</kbd>
           </button>
           <button id="btn-pov" class="speed-chip" title="Ganti jarak kamera (C)">
             POV <kbd>C</kbd>

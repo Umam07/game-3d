@@ -84,7 +84,10 @@ function isHandbuiltYarsiFeature(props, pts) {
     (Math.hypot(cx - -61.4, cz - 362.4) < 28 && b === 'university') ||
     (Math.hypot(cx - -132.4, cz - 448.9) < 24 && b === 'university');
 
-  return isTowerSpot;
+  // Also clear the Kosan Mahasiswa residential lot on Jl. Cempaka Putih Tengah I
+  const isKosanLot = Math.hypot(cx - -172, cz - 526) < 22;
+
+  return isTowerSpot || isKosanLot;
 }
 
 /**

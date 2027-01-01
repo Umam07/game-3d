@@ -7,6 +7,7 @@ import {
   createYarsiWhiteWing,
   createRsYarsiTower,
   createYarsiParkingDeck,
+  createKosanBuilding,
 } from './assets/buildings/index.js';
 import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
 import { STREETLIFE_ASSET_CATALOG } from './assets/streetlife/index.js';
@@ -15,7 +16,7 @@ import { buildOsmRoads } from './world/osmRoads.js';
 import { buildOsmBuildings } from './world/osmBuildings.js';
 import { buildOsmTraffic } from './world/osmTraffic.js';
 import { buildOsmStreetLife } from './world/osmStreetLife.js';
-import { createPlayerMotorController } from './world/playerMotor.js';
+import { createPlayerMotorController, KOSAN_LOCATION } from './world/playerMotor.js';
 import { createMinimap } from './ui/minimap.js';
 import './styles.css';
 
@@ -216,7 +217,13 @@ const rsYarsi = createRsYarsiTower({ width: 34, depth: 26, height: 46 });
 rsYarsi.position.set(50, 0, -0.5);
 campusGroup.add(rsYarsi);
 
-// Playable third-person motorbike + real-time GPS minimap
+// Hand-built 2-story Kosan Mahasiswa on Jl. Cempaka Putih Tengah I (starting point!)
+const kosanBuilding = createKosanBuilding({ width: 16, depth: 10, height: 7.4 });
+kosanBuilding.position.set(KOSAN_LOCATION.x, 0, KOSAN_LOCATION.z);
+kosanBuilding.rotation.y = KOSAN_LOCATION.rotY;
+networkGroup.add(kosanBuilding);
+
+// Playable on-foot + motorbike controller + real-time GPS minimap
 const playerMotor = createPlayerMotorController(renderer.domElement);
 networkGroup.add(playerMotor.group);
 const minimap = createMinimap(document.getElementById('minimap-canvas'));
@@ -488,7 +495,13 @@ btnTraffic.addEventListener('click', () => {
   btnTraffic.textContent = trafficRunning ? 'Traffic: Jalan' : 'Traffic: Jeda';
 });
 
-// Start directly in Naik Motor third-person POV mode!
+const interactPrompt = document.getElementById('interact-prompt');
+interactPrompt.addEventListener('click', () => {
+  playerMotor.toggleMount();
+  interactPrompt.blur();
+});
+
+// Start directly in Main (Kosan) on-foot mode!
 showRideMode();
 
 // Resize handling
@@ -520,15 +533,38 @@ function animate() {
   // Keep sky dome centered around camera
   skyDome.position.copy(camera.position);
 
-  // Update speedometer & GPS minimap (~20 fps for zero overhead)
+  // Update speedometer, interaction prompt & GPS minimap
   if (networkGroup.visible) {
     speedValueEl.textContent = playerMotor.getSpeedKmh();
     speedModeLabelEl.textContent = playerMotor.getSpeedModeLabel();
+
+    if (isRiding) {
+      if (playerMotor.state.isMounted) {
+        interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Motor';
+        interactPrompt.classList.remove('hidden');
+        legendRide.innerHTML =
+          '<span><strong>WASD / ↑↓←→</strong> Kendarai</span><span><strong>Drag Mouse</strong> Kamera</span><span><strong>Shift</strong> Ngebut</span><span><strong>Spasi</strong> Rem</span>';
+      } else if (playerMotor.state.nearBike) {
+        interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Motor';
+        interactPrompt.classList.remove('hidden');
+        legendRide.innerHTML =
+          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Drag Mouse</strong> Kamera</span><span><strong>E</strong> Naik Motor</span>';
+      } else {
+        interactPrompt.classList.add('hidden');
+        legendRide.innerHTML =
+          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Drag Mouse</strong> Kamera</span><span>Dekati motor untuk naik</span>';
+      }
+    } else {
+      interactPrompt.classList.add('hidden');
+    }
+
     minimapTimer += dt;
     if (minimapTimer >= 0.05) {
       minimapTimer = 0;
       minimap.draw(playerMotor.state, getTrafficPositions());
     }
+  } else {
+    interactPrompt.classList.add('hidden');
   }
 
   renderer.render(scene, camera);
