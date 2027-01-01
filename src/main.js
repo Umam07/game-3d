@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ROAD_ASSET_CATALOG } from './assets/roads/index.js';
-import { BUILDING_ASSET_CATALOG } from './assets/buildings/index.js';
+import { BUILDING_ASSET_CATALOG, createYarsiCampusComplex } from './assets/buildings/index.js';
 import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
-import { buildDemoRoadNetwork } from './world/demoRoadNetwork.js';
+import { loadYarsiGeoJson } from './world/osmProjection.js';
+import { buildOsmRoads } from './world/osmRoads.js';
 import './styles.css';
 
 const ALL_ASSETS = [...BUILDING_ASSET_CATALOG, ...VEHICLE_ASSET_CATALOG, ...ROAD_ASSET_CATALOG];
@@ -23,26 +24,26 @@ container.appendChild(renderer.domElement);
 // Scene
 const scene = new THREE.Scene();
 
-// Camera
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.2, 600);
+// Camera (near=3.0, far=9000 balances 4.2km map scale with crisp depth precision)
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 3.0, 9000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.maxPolarAngle = Math.PI / 2 - 0.04;
 controls.minDistance = 4;
-controls.maxDistance = 240;
+controls.maxDistance = 5200;
 
 // Lighting presets (Siang / Sore / Malam)
-const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 0.85);
+const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 0.9);
 scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
-sunLight.position.set(55, 78, 42);
+sunLight.position.set(180, 260, 140);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 10;
-sunLight.shadow.camera.far = 260;
-const d = 95;
+sunLight.shadow.camera.near = 20;
+sunLight.shadow.camera.far = 900;
+const d = 160;
 sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
@@ -57,8 +58,8 @@ const TIME_MODES = [
     fog: 0xbfe0ff,
     sunColor: 0xfffbeb,
     sunIntensity: 1.85,
-    sunPos: [55, 78, 42],
-    hemiIntensity: 0.85,
+    sunPos: [180, 260, 140],
+    hemiIntensity: 0.9,
   },
   {
     name: 'Sore',
@@ -66,7 +67,7 @@ const TIME_MODES = [
     fog: 0xfde68a,
     sunColor: 0xffb36b,
     sunIntensity: 1.5,
-    sunPos: [-80, 26, 36],
+    sunPos: [-220, 90, 120],
     hemiIntensity: 0.55,
   },
   {
@@ -75,7 +76,7 @@ const TIME_MODES = [
     fog: 0x1e293b,
     sunColor: 0x93c5fd,
     sunIntensity: 0.45,
-    sunPos: [-30, 60, -40],
+    sunPos: [-120, 200, -140],
     hemiIntensity: 0.35,
   },
 ];
@@ -84,7 +85,7 @@ let timeIndex = 0;
 function applyTimeMode(idx) {
   const mode = TIME_MODES[idx];
   scene.background = new THREE.Color(mode.sky);
-  scene.fog = new THREE.FogExp2(mode.fog, 0.0032);
+  scene.fog = new THREE.FogExp2(mode.fog, 0.00018);
   sunLight.color.setHex(mode.sunColor);
   sunLight.intensity = mode.sunIntensity;
   sunLight.position.set(...mode.sunPos);
@@ -93,9 +94,42 @@ function applyTimeMode(idx) {
 }
 applyTimeMode(0);
 
-// View groups
-const networkGroup = buildDemoRoadNetwork();
+// View groups — Stage A: Real OSM road network from /data/yarsi.geojson
+const networkGroup = new THREE.Group();
+networkGroup.name = 'osm_world_network';
 scene.add(networkGroup);
+
+// Keep hand-built Universitas YARSI & RS YARSI complex (do NOT replace with extrusion)
+const yarsiComplex = createYarsiCampusComplex();
+yarsiComplex.position.set(0, 0, 0);
+networkGroup.add(yarsiComplex);
+
+let osmCameraTarget = [650, 0, 1600];
+let osmCameraPos = [-450, 1150, 2450];
+
+loadYarsiGeoJson()
+  .then((geoJson) => {
+    const osmRoads = buildOsmRoads(geoJson);
+    networkGroup.add(osmRoads.group);
+    networkGroup.userData.roadPolylines = osmRoads.roadPolylines;
+    networkGroup.userData.osmStats = osmRoads.stats;
+
+    const b = osmRoads.stats.bounds;
+    osmCameraTarget = [b.centerX, 0, b.centerZ * 0.65];
+    osmCameraPos = [b.centerX - 650, 1150, b.centerZ * 0.65 + 1150];
+
+    if (currentMode === 'network') {
+      focusCamera(osmCameraPos, osmCameraTarget);
+    }
+
+    window.__OSM_STATS__ = {
+      ...osmRoads.stats,
+      drawCalls: renderer.info.render.calls,
+    };
+  })
+  .catch((err) => {
+    console.error('[OSM] Gagal memuat /data/yarsi.geojson:', err);
+  });
 
 const catalogGroup = new THREE.Group();
 catalogGroup.visible = false;
@@ -188,7 +222,7 @@ function showNetworkMode() {
   btnCatalog.classList.remove('active');
   catalogPanel.classList.add('hidden');
   inspectorCard.classList.add('hidden');
-  focusCamera([38, 34, 48], [2, 11, -38]);
+  focusCamera(osmCameraPos, osmCameraTarget);
 }
 
 function showCatalogGridMode() {

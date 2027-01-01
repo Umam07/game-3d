@@ -306,6 +306,21 @@ canvas {
   display: none !important;
 }
 
+.osm-attribution {
+  position: fixed;
+  right: 16px;
+  bottom: 58px;
+  font-size: 10px;
+  line-height: 1;
+  color: rgba(248, 250, 252, 0.78);
+  background: rgba(15, 23, 42, 0.52);
+  padding: 4px 7px;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 9;
+  letter-spacing: 0.01em;
+}
+
 @media (max-width: 640px) {
   .brand p {
     display: none;
