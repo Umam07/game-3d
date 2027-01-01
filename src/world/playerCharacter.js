@@ -1051,6 +1051,27 @@ export function createPlayerCharacter() {
   const _poleWorld = new THREE.Vector3();
   const _gripForward = new THREE.Vector3();
 
+  const _qRx = new THREE.Quaternion();
+  const _qRy = new THREE.Quaternion();
+  const _qRz = new THREE.Quaternion();
+  const _qWInv = new THREE.Quaternion();
+
+  /**
+   * Deterministically set a bone's local quaternion from its bind-pose restPose plus world-space (rx, ry, rz) deltas.
+   * Never accumulates across frames (immune to Three.js PropertyMixer dirty-check caching on constant tracks).
+   */
+  function setBoneFromRest(boneName, rx = 0, ry = 0, rz = 0) {
+    const b = bones.get(boneName);
+    const rest = restPose.get(boneName);
+    if (!b || !rest) return;
+    _qRx.setFromAxisAngle(AXIS_X, rx);
+    _qRy.setFromAxisAngle(AXIS_Y, ry);
+    _qRz.setFromAxisAngle(AXIS_Z, rz);
+    _qDelta.multiplyQuaternions(_qRx, _qRy).multiply(_qRz);
+    _qWInv.copy(rest.worldQuat).invert();
+    b.quaternion.copy(rest.localQuat).multiply(_qWInv).multiply(_qDelta).multiply(rest.worldQuat);
+  }
+
   /**
    * Align character pelvis to seat anchor and lock both hands to handlebar grips
    * and both feet to footrests using Two-Bone Analytic IK.
@@ -1063,7 +1084,26 @@ export function createPlayerCharacter() {
     const pelvis = bones.get('pelvis');
     if (!pelvis) return;
 
-    // 1. Place pelvis precisely on the scooter seat anchor in bike-local space
+    // 1. Reset spine & base limb poses deterministically from restPose (prevents PropertyMixer accumulation!)
+    const steerYaw = bikeRig.steerPivot ? bikeRig.steerPivot.rotation.y : 0;
+    setBoneFromRest('spine_01', 0.11, steerYaw * 0.12, 0);
+    setBoneFromRest('spine_02', 0.12, steerYaw * 0.16, 0);
+    setBoneFromRest('spine_03', 0.09, steerYaw * 0.12, 0);
+    // Keep head looking naturally slightly into the turn without over-twisting
+    setBoneFromRest('neck_01', -0.14, steerYaw * 0.08, 0);
+    setBoneFromRest('Head', -0.16, steerYaw * 0.12, 0);
+
+    // Reset arm/leg base twist before 2-bone IK so forearm/knee roll never drifts over time
+    setBoneFromRest('upperarm_l', -0.88, -0.14, -1.16);
+    setBoneFromRest('lowerarm_l', 0, -0.45, 0);
+    setBoneFromRest('upperarm_r', -0.88, 0.14, 1.16);
+    setBoneFromRest('lowerarm_r', 0, 0.45, 0);
+    setBoneFromRest('thigh_l', -1.18, 0.16, 0.16);
+    setBoneFromRest('calf_l', 1.32, 0, 0);
+    setBoneFromRest('thigh_r', -1.18, -0.16, -0.16);
+    setBoneFromRest('calf_r', 1.32, 0, 0);
+
+    // 2. Place pelvis precisely on the scooter seat anchor in bike-local space
     bikeRoot.updateMatrixWorld(true);
     seat.getWorldPosition(_seatWorld);
     pelvis.getWorldPosition(_pelvisWorld);
@@ -1072,25 +1112,9 @@ export function createPlayerCharacter() {
     bikeRoot.worldToLocal(_seatLocal);
     bikeRoot.worldToLocal(_pelvisLocal);
     root.position.add(_seatLocal.sub(_pelvisLocal));
-
-    // Subtle natural torso turn following handlebar steering so outer shoulder stays in comfortable reach
-    const steerYaw = bikeRig.steerPivot ? bikeRig.steerPivot.rotation.y : 0;
-    if (Math.abs(steerYaw) > 1e-4) {
-      for (const [bName, factor] of [
-        ['spine_01', 0.15],
-        ['spine_02', 0.2],
-        ['spine_03', 0.15],
-      ]) {
-        const b = bones.get(bName);
-        if (b) {
-          _qDelta.setFromAxisAngle(AXIS_Y, steerYaw * factor);
-          b.quaternion.multiply(_qDelta);
-        }
-      }
-    }
     bikeRoot.updateMatrixWorld(true);
 
-    // 2. Compute wrist targets slightly behind grip center so palm & curled fingers wrap the bar
+    // 3. Compute wrist targets slightly behind grip center so palm & curled fingers wrap the bar
     bikeRoot.getWorldQuaternion(_qWorld);
     _gripForward.set(0, 0, 1).applyQuaternion(_qWorld);
 
