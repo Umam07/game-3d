@@ -630,34 +630,34 @@ function buildStudentAnimationClips(bones, restPose) {
       quatTrack(
         'pelvis',
         tSit,
-        tSit.map(() => [0.06, 0, 0]),
+        tSit.map(() => [0.08, 0, 0]),
       ),
       quatTrack(
         'spine_01',
         tSit,
-        tSit.map(() => [0.07, 0, 0]),
+        tSit.map(() => [0.11, 0, 0]),
       ),
       quatTrack('spine_02', tSit, [
-        [0.08, 0, 0],
-        [0.065, 0, 0],
-        [0.08, 0, 0],
-        [0.065, 0, 0],
-        [0.08, 0, 0],
+        [0.12, 0, 0],
+        [0.105, 0, 0],
+        [0.12, 0, 0],
+        [0.105, 0, 0],
+        [0.12, 0, 0],
       ]),
       quatTrack(
         'spine_03',
         tSit,
-        tSit.map(() => [0.06, 0, 0]),
+        tSit.map(() => [0.09, 0, 0]),
       ),
       quatTrack(
         'neck_01',
         tSit,
-        tSit.map(() => [-0.1, 0, 0]),
+        tSit.map(() => [-0.14, 0, 0]),
       ),
       quatTrack(
         'Head',
         tSit,
-        tSit.map(() => [-0.12, 0, 0]),
+        tSit.map(() => [-0.16, 0, 0]),
       ),
       // Thighs angled forward & slightly outward to straddle the scooter
       quatTrack(
@@ -925,6 +925,229 @@ export function createPlayerCharacter() {
     }
   }
 
+  // === TWO-BONE ANALYTIC IK SOLVER (Zero per-frame allocations) ===
+  const _pA = new THREE.Vector3();
+  const _pB = new THREE.Vector3();
+  const _pC = new THREE.Vector3();
+  const _dVec = new THREE.Vector3();
+  const _dir = new THREE.Vector3();
+  const _poleDir = new THREE.Vector3();
+  const _bendAxis = new THREE.Vector3();
+  const _pBNew = new THREE.Vector3();
+  const _vCur = new THREE.Vector3();
+  const _vDes = new THREE.Vector3();
+  const _qDelta = new THREE.Quaternion();
+  const _qWorld = new THREE.Quaternion();
+  const _qParentInv = new THREE.Quaternion();
+
+  function solveTwoBoneIK(rootBone, midBone, endBone, targetWorld, poleWorld) {
+    if (!rootBone || !midBone || !endBone || !rootBone.parent) return;
+
+    rootBone.parent.updateMatrixWorld(true);
+    rootBone.getWorldPosition(_pA);
+    midBone.getWorldPosition(_pB);
+    endBone.getWorldPosition(_pC);
+
+    const L1 = _pA.distanceTo(_pB);
+    const L2 = _pB.distanceTo(_pC);
+    if (L1 < 1e-4 || L2 < 1e-4) return;
+
+    _dVec.subVectors(targetWorld, _pA);
+    const rawDist = _dVec.length();
+    const minDist = Math.abs(L1 - L2) + 0.002;
+    const maxDist = L1 + L2 - 0.002;
+    const D = THREE.MathUtils.clamp(rawDist, minDist, maxDist);
+
+    if (rawDist < 1e-5) return;
+    _dir.copy(_dVec).divideScalar(rawDist);
+
+    // Law of cosines for upper-bone angle at shoulder/hip
+    const cosA = THREE.MathUtils.clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+    // Project pole vector perpendicular to target direction to define anatomical bend plane
+    _poleDir.subVectors(poleWorld, _pA);
+    _bendAxis.copy(_poleDir).addScaledVector(_dir, -_poleDir.dot(_dir));
+    if (_bendAxis.lengthSq() < 1e-6) {
+      _bendAxis.set(0, 0, 1).cross(_dir);
+      if (_bendAxis.lengthSq() < 1e-6) _bendAxis.set(1, 0, 0);
+    }
+    _bendAxis.normalize();
+
+    // Exact target world position for mid joint (elbow / knee)
+    _pBNew.copy(_pA).addScaledVector(_dir, L1 * cosA).addScaledVector(_bendAxis, L1 * sinA);
+
+    // 1. Rotate rootBone (upperarm / thigh) so midBone aligns with _pBNew
+    _vCur.subVectors(_pB, _pA).normalize();
+    _vDes.subVectors(_pBNew, _pA).normalize();
+    _qDelta.setFromUnitVectors(_vCur, _vDes);
+
+    rootBone.getWorldQuaternion(_qWorld);
+    _qWorld.premultiply(_qDelta);
+    rootBone.parent.getWorldQuaternion(_qParentInv).invert();
+    rootBone.quaternion.copy(_qParentInv).multiply(_qWorld);
+    rootBone.updateMatrixWorld(true);
+
+    // 2. Rotate midBone (lowerarm / calf) so endBone hits targetWorld
+    midBone.getWorldPosition(_pB);
+    endBone.getWorldPosition(_pC);
+    _vCur.subVectors(_pC, _pB).normalize();
+    _vDes.subVectors(targetWorld, _pB).normalize();
+    _qDelta.setFromUnitVectors(_vCur, _vDes);
+
+    midBone.getWorldQuaternion(_qWorld);
+    _qWorld.premultiply(_qDelta);
+    rootBone.getWorldQuaternion(_qParentInv).invert();
+    midBone.quaternion.copy(_qParentInv).multiply(_qWorld);
+    midBone.updateMatrixWorld(true);
+  }
+
+  const FINGER_NAMES = ['index', 'middle', 'ring', 'pinky'];
+  const _qFingerCurl = new THREE.Quaternion();
+
+  function setHandsGripping(gripping) {
+    if (!isLoaded) return;
+    for (const side of ['l', 'r']) {
+      for (const f of FINGER_NAMES) {
+        for (const seg of ['01', '02', '03']) {
+          const name = `${f}_${seg}_${side}`;
+          const b = bones.get(name);
+          const rest = restPose.get(name);
+          if (!b || !rest) continue;
+          if (gripping) {
+            const curl = seg === '01' ? 0.95 : seg === '02' ? 1.15 : 0.85;
+            _qFingerCurl.setFromAxisAngle(AXIS_X, curl);
+            b.quaternion.copy(rest.localQuat).multiply(_qFingerCurl);
+          } else {
+            b.quaternion.copy(rest.localQuat);
+          }
+        }
+      }
+      // Thumb wraps gently underneath grip
+      for (const seg of ['01', '02']) {
+        const name = `thumb_${seg}_${side}`;
+        const b = bones.get(name);
+        const rest = restPose.get(name);
+        if (!b || !rest) continue;
+        if (gripping) {
+          _qFingerCurl.setFromAxisAngle(AXIS_X, seg === '01' ? 0.45 : 0.55);
+          b.quaternion.copy(rest.localQuat).multiply(_qFingerCurl);
+        } else {
+          b.quaternion.copy(rest.localQuat);
+        }
+      }
+    }
+  }
+
+  // Scratch vectors for applyRidingIK
+  const _seatWorld = new THREE.Vector3();
+  const _pelvisWorld = new THREE.Vector3();
+  const _seatLocal = new THREE.Vector3();
+  const _pelvisLocal = new THREE.Vector3();
+  const _gripLWorld = new THREE.Vector3();
+  const _gripRWorld = new THREE.Vector3();
+  const _footLWorld = new THREE.Vector3();
+  const _footRWorld = new THREE.Vector3();
+  const _poleWorld = new THREE.Vector3();
+  const _gripForward = new THREE.Vector3();
+
+  /**
+   * Align character pelvis to seat anchor and lock both hands to handlebar grips
+   * and both feet to footrests using Two-Bone Analytic IK.
+   * Must be called AFTER mixer.update(dt) and bikeRig.root.updateMatrixWorld(true).
+   */
+  function applyRidingIK(bikeRig) {
+    if (!isLoaded || !bikeRig?.anchors) return;
+    const { seat, gripLeft, gripRight, footrestLeft, footrestRight } = bikeRig.anchors;
+    const bikeRoot = bikeRig.root;
+    const pelvis = bones.get('pelvis');
+    if (!pelvis) return;
+
+    // 1. Place pelvis precisely on the scooter seat anchor in bike-local space
+    bikeRoot.updateMatrixWorld(true);
+    seat.getWorldPosition(_seatWorld);
+    pelvis.getWorldPosition(_pelvisWorld);
+    _seatLocal.copy(_seatWorld);
+    _pelvisLocal.copy(_pelvisWorld);
+    bikeRoot.worldToLocal(_seatLocal);
+    bikeRoot.worldToLocal(_pelvisLocal);
+    root.position.add(_seatLocal.sub(_pelvisLocal));
+
+    // Subtle natural torso turn following handlebar steering so outer shoulder stays in comfortable reach
+    const steerYaw = bikeRig.steerPivot ? bikeRig.steerPivot.rotation.y : 0;
+    if (Math.abs(steerYaw) > 1e-4) {
+      for (const [bName, factor] of [
+        ['spine_01', 0.15],
+        ['spine_02', 0.2],
+        ['spine_03', 0.15],
+      ]) {
+        const b = bones.get(bName);
+        if (b) {
+          _qDelta.setFromAxisAngle(AXIS_Y, steerYaw * factor);
+          b.quaternion.multiply(_qDelta);
+        }
+      }
+    }
+    bikeRoot.updateMatrixWorld(true);
+
+    // 2. Compute wrist targets slightly behind grip center so palm & curled fingers wrap the bar
+    bikeRoot.getWorldQuaternion(_qWorld);
+    _gripForward.set(0, 0, 1).applyQuaternion(_qWorld);
+
+    gripLeft.getWorldPosition(_gripLWorld);
+    _gripLWorld.addScaledVector(_gripForward, -0.05);
+    gripRight.getWorldPosition(_gripRWorld);
+    _gripRWorld.addScaledVector(_gripForward, -0.05);
+
+    // Left arm IK -> gripLeft (elbow pole: outward left +X, down, slightly back)
+    _poleWorld.set(0.62, 0.96, -0.06);
+    bikeRoot.localToWorld(_poleWorld);
+    solveTwoBoneIK(
+      bones.get('upperarm_l'),
+      bones.get('lowerarm_l'),
+      bones.get('hand_l'),
+      _gripLWorld,
+      _poleWorld,
+    );
+
+    // Right arm IK -> gripRight (elbow pole: outward right -X, down, slightly back)
+    _poleWorld.set(-0.62, 0.96, -0.06);
+    bikeRoot.localToWorld(_poleWorld);
+    solveTwoBoneIK(
+      bones.get('upperarm_r'),
+      bones.get('lowerarm_r'),
+      bones.get('hand_r'),
+      _gripRWorld,
+      _poleWorld,
+    );
+
+    // Curl fingers around grips
+    setHandsGripping(true);
+
+    // 3. Legs IK -> footrestLeft / footrestRight (knee poles: forward +Z, slightly outward)
+    footrestLeft.getWorldPosition(_footLWorld);
+    _poleWorld.set(0.24, 0.72, 0.56);
+    bikeRoot.localToWorld(_poleWorld);
+    solveTwoBoneIK(
+      bones.get('thigh_l'),
+      bones.get('calf_l'),
+      bones.get('foot_l'),
+      _footLWorld,
+      _poleWorld,
+    );
+
+    footrestRight.getWorldPosition(_footRWorld);
+    _poleWorld.set(-0.24, 0.72, 0.56);
+    bikeRoot.localToWorld(_poleWorld);
+    solveTwoBoneIK(
+      bones.get('thigh_r'),
+      bones.get('calf_r'),
+      bones.get('foot_r'),
+      _footRWorld,
+      _poleWorld,
+    );
+  }
+
   /**
    * Returns hip/pelvis height offset in character-local space (used for seating on motorbike).
    */
@@ -945,6 +1168,8 @@ export function createPlayerCharacter() {
     },
     getPelvisHeight,
     setHelmetVisible,
+    setHandsGripping,
+    applyRidingIK,
     setLocomotion,
     update,
   };

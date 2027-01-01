@@ -1,11 +1,18 @@
 import {
   createOjolMotor,
   createRegularMotor,
+  createRiggedPlayerScooter,
   createCityCar,
   createTransjakartaBus,
 } from './jakartaVehicles.js';
 
-export { createOjolMotor, createRegularMotor, createCityCar, createTransjakartaBus };
+export {
+  createOjolMotor,
+  createRegularMotor,
+  createRiggedPlayerScooter,
+  createCityCar,
+  createTransjakartaBus,
+};
 
 export const VEHICLE_ASSET_CATALOG = [
   {

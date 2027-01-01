@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createRegularMotor } from '../assets/vehicles/index.js';
+import { createRiggedPlayerScooter } from '../assets/vehicles/index.js';
 import { createPlayerCharacter } from './playerCharacter.js';
 
 export const KOSAN_LOCATION = {
@@ -31,14 +31,15 @@ function makePlateTexture(text = 'B 3172 YRS') {
 }
 
 /**
- * Player's sporty white-black Indonesian matic scooter (rider is now the rigged GLB character).
+ * Player's rigged sporty white-black Indonesian matic scooter:
+ * - Spinning front & rear wheels
+ * - Turning handlebar + fork + front wheel assembly
+ * - Dynamic glowing red brake lamp + PointLight
+ * - 5 Object3D anchors for Two-Bone IK rider posing
  */
-function createPlayerBikeMesh() {
-  const root = new THREE.Group();
-  root.name = 'player_motorbike';
-
-  const scooter = createRegularMotor({ color: 0xf1f5f9 });
-  root.add(scooter);
+function createPlayerBikeRig() {
+  const bikeRig = createRiggedPlayerScooter({ color: 0xf1f5f9 });
+  bikeRig.root.name = 'player_motorbike';
 
   // Rear license plate "B 3172 YRS"
   const plate = new THREE.Mesh(
@@ -47,27 +48,15 @@ function createPlayerBikeMesh() {
   );
   plate.position.set(0, 0.5, -1.06);
   plate.rotation.y = Math.PI;
-  root.add(plate);
+  bikeRig.root.add(plate);
 
-  // Dynamic glowing brake light
-  const brakeMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xef4444,
-    emissiveIntensity: 0.4,
-    roughness: 0.25,
-  });
-  const brakeLight = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.05), brakeMat);
-  brakeLight.position.set(0, 0.67, -1.05);
-  root.add(brakeLight);
-
-  root.userData.brakeMat = brakeMat;
-  return root;
+  return bikeRig;
 }
 
 /**
  * Unified Playable Controller:
  * - Starts ON FOOT at Kosan Mahasiswa front porch (Jl. Cempaka Putih Tengah I)
- * - Uses rigged humanoid GLB student character (Male.glb) with AnimationMixer
+ * - Uses rigged humanoid GLB student character (Male.glb) with AnimationMixer + Two-Bone IK
  * - Walk with WASD / Arrows, hold Shift to Sprint (Lari!), drag mouse to look 360°
  * - Walk up to your parked motorbike in the Kosan yard and press [E] / [F] to mount & ride!
  * - Press [E] / [F] anytime while stopped/slow on the bike to dismount and explore on foot!
@@ -77,7 +66,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
   group.name = 'player_controller_root';
 
   const playerChar = createPlayerCharacter();
-  const bikeMesh = createPlayerBikeMesh();
+  const bikeRig = createPlayerBikeRig();
+  const bikeMesh = bikeRig.root;
   group.add(playerChar.root, bikeMesh);
 
   // Subtle glowing ring on the ground around the parked bike so player spots it immediately
@@ -112,6 +102,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
     bikeZ: BIKE_SPAWN.z,
     bikeHeading: BIKE_SPAWN.heading,
     lean: 0,
+    steerAngle: 0,
+    wheelSpin: 0,
     nearBike: false,
     speedModeIdx: 1,
     camModeIdx: 0,
@@ -156,8 +148,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
 
   function attachCharacterToBike() {
     bikeMesh.add(playerChar.root);
-    // Position character root so pelvis rests on scooter seat (refined with anchors + 2-bone IK in Stage 2)
-    playerChar.root.position.set(0, 0.04, -0.34);
+    playerChar.root.position.set(0, 0, -0.22);
     playerChar.root.rotation.set(0, 0, 0);
     playerChar.setHelmetVisible(true);
     playerChar.setLocomotion({ mode: 'sit', speed: 0 });
@@ -168,7 +159,10 @@ export function createPlayerMotorController(domElement, soundEngine) {
     playerChar.root.position.set(state.x, state.y, state.z);
     playerChar.root.rotation.set(0, state.heading, 0);
     playerChar.setHelmetVisible(false);
+    playerChar.setHandsGripping(false);
     playerChar.setLocomotion({ mode: 'idle', speed: 0 });
+    bikeRig.setBrakeLight(false);
+    bikeRig.steerPivot.rotation.y = 0;
   }
 
   function toggleMount() {
@@ -178,6 +172,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
       state.isMounted = false;
       state.speed = 0;
       state.lean = 0;
+      state.steerAngle = 0;
       bikeMesh.rotation.z = 0;
       markerRing.visible = true;
       if (soundEngine) soundEngine.setHorn(false);
@@ -414,14 +409,29 @@ export function createPlayerMotorController(domElement, soundEngine) {
       const targetLean = -steerInput * THREE.MathUtils.clamp(Math.abs(state.speed) / 13, 0, 1) * 0.25;
       state.lean = THREE.MathUtils.lerp(state.lean, targetLean, Math.min(1, dt * 8.5));
 
+      // Smooth handlebar steering angle (wider lock at low speed, tighter at high speed)
+      const maxSteer = THREE.MathUtils.lerp(0.36, 0.18, Math.min(1, Math.abs(state.speed) / 20));
+      state.steerAngle = THREE.MathUtils.lerp(
+        state.steerAngle,
+        steerInput * maxSteer,
+        Math.min(1, dt * 11),
+      );
+      bikeRig.steerPivot.rotation.y = state.steerAngle;
+
+      // Spin both front and rear wheels matching exact ground distance traveled
+      state.wheelSpin += (state.speed * dt) / bikeRig.wheelRadius;
+      bikeRig.frontWheel.rotation.x = state.wheelSpin;
+      bikeRig.rearWheel.rotation.x = state.wheelSpin;
+
       bikeMesh.position.set(state.bikeX, state.bikeY, state.bikeZ);
       bikeMesh.rotation.set(0, state.bikeHeading, state.lean);
-      if (bikeMesh.userData.brakeMat) {
-        bikeMesh.userData.brakeMat.emissiveIntensity = braking ? 2.4 : 0.45;
-      }
+      bikeRig.setBrakeLight(braking);
 
+      // Update seated animation first, then lock pelvis/hands/feet to bike anchors via Two-Bone IK
       playerChar.setLocomotion({ mode: 'sit', speed: state.speed });
       playerChar.update(dt);
+      bikeMesh.updateMatrixWorld(true);
+      playerChar.applyRidingIK(bikeRig);
 
       // Update continuous scooter engine sound
       if (soundEngine) {

@@ -304,6 +304,237 @@ export function createRegularMotor({ color = 0xb7d8c8 } = {}) {
 }
 
 /**
+ * Helper: build a single wheel centered at (0, 0, 0) so rotating rotation.x spins around its axle.
+ */
+function buildCenteredWheel(r, w, name) {
+  const temp = new THREE.Group();
+  wheel(temp, 0, 0, r, w);
+  // wheel() places center at y = r; shift down by -r so axle is at origin (0, 0, 0)
+  temp.position.y = -r;
+  return bake(temp, name);
+}
+
+/**
+ * Rigged Player Scooter (Vespa Matic):
+ * - Separate spinning frontWheel & rearWheel
+ * - Steering assembly (steerPivot): handlebars, grips, mirrors, headlight, front fork, fender & frontWheel
+ * - Dynamic brake light (bright emissive lens + glow halo + red PointLight when braking)
+ * - 5 exact Object3D IK anchors: seat, gripLeft, gripRight (children of steerPivot!), footrestLeft, footrestRight
+ */
+export function createRiggedPlayerScooter({ color = 0xf1f5f9 } = {}) {
+  const root = new THREE.Group();
+  root.name = 'player_scooter_rigged';
+  const body = paint(color);
+
+  // === 1. STATIC CHASSIS (baked per material) ===
+  const chassisTemp = new THREE.Group();
+  // Rear body ("bokong tawon")
+  profile(
+    chassisTemp,
+    [
+      [-0.96, 0.55],
+      { arch: [-0.66, 0.27, 0.3] },
+      [-0.14, 0.34],
+      [-0.1, 0.64],
+      [-0.28, 0.8, -0.6, 0.79],
+      [-0.95, 0.79, -0.96, 0.55],
+    ],
+    0.52,
+    body,
+    0.1,
+  );
+  // Footboard deck + rubber mat
+  box(chassisTemp, 0.46, 0.09, 0.68, body, 0, 0.32, 0.1);
+  box(chassisTemp, 0.36, 0.02, 0.52, DARK(), 0, 0.375, 0.1);
+  // Front curved leg shield
+  profile(
+    chassisTemp,
+    [
+      [0.3, 0.3],
+      [0.46, 0.33],
+      [0.64, 0.62, 0.55, 1.02],
+      [0.45, 1.02],
+      [0.47, 0.62, 0.3, 0.3],
+    ],
+    0.48,
+    body,
+    0.045,
+  );
+  // Vespa front "dasi" grille + chrome vents
+  box(chassisTemp, 0.11, 0.36, 0.05, body, 0, 0.76, 0.57, -0.15);
+  for (let i = 0; i < 3; i++) {
+    box(chassisTemp, 0.075, 0.02, 0.025, CHROME(), 0, 0.66 + i * 0.045, 0.605, -0.15);
+  }
+  // Contoured seat + white piping + chrome rear grab rail
+  profile(
+    chassisTemp,
+    [
+      [-0.84, 0.84],
+      [-0.12, 0.8],
+      [-0.16, 0.94, -0.42, 0.9],
+      [-0.62, 0.96, -0.84, 0.92],
+    ],
+    0.32,
+    DARK(),
+    0.04,
+  );
+  for (const s of [-1, 1]) {
+    box(chassisTemp, 0.012, 0.014, 0.68, mat(0xf4f4f0, 0.4), s * 0.16, 0.9, -0.48, -0.05);
+    box(chassisTemp, 0.012, 0.03, 0.4, CHROME(), s * 0.265, 0.55, -0.55);
+    // Front daytime running / turn lamps on leg shield
+    box(chassisTemp, 0.055, 0.12, 0.025, mat(0xeef2f6, 0.2, 0.2, true), s * 0.17, 0.68, 0.56, -0.18);
+  }
+  const grab = new THREE.TorusGeometry(0.15, 0.016, 8, 18, Math.PI);
+  grab.rotateX(Math.PI / 2);
+  grab.rotateZ(Math.PI);
+  add(chassisTemp, grab, CHROME(), 0, 0.86, -0.84);
+
+  // CVT silver cover + chrome exhaust + rear taillight chrome housing
+  box(chassisTemp, 0.08, 0.15, 0.44, SILVER(), -0.14, 0.3, -0.5);
+  tube(chassisTemp, [0.17, 0.28, -0.25], [0.19, 0.34, -0.9], 0.055, CHROME());
+  box(chassisTemp, 0.24, 0.12, 0.05, CHROME(), 0, 0.67, -1.02);
+
+  root.add(bake(chassisTemp, 'scooter_chassis'));
+
+  // === 2. SPINNING REAR WHEEL ===
+  const WHEEL_RADIUS = 0.25;
+  const rearWheel = buildCenteredWheel(WHEEL_RADIUS, 0.14, 'scooter_rear_wheel');
+  rearWheel.position.set(0, WHEEL_RADIUS, -0.66);
+  root.add(rearWheel);
+
+  // === 3. STEERING ASSEMBLY (Handlebars, Mirrors, Headlight, Fork, Fender, Front Wheel) ===
+  const STEER_ORIGIN = new THREE.Vector3(0, 0.72, 0.51);
+  const steerPivot = new THREE.Group();
+  steerPivot.name = 'scooter_steer_pivot';
+  steerPivot.position.copy(STEER_ORIGIN);
+  root.add(steerPivot);
+
+  const steerTemp = new THREE.Group();
+  // Front fender + chrome crest
+  profile(
+    steerTemp,
+    [
+      [0.4, 0.42],
+      [0.42, 0.62, 0.68, 0.61],
+      [0.94, 0.58, 0.98, 0.38],
+      [0.9, 0.4],
+      [0.68, 0.58, 0.47, 0.42],
+    ],
+    0.23,
+    body,
+    0.025,
+  );
+  box(steerTemp, 0.032, 0.035, 0.14, CHROME(), 0, 0.63, 0.74, 0.15);
+  // Red Vespa front shock + fork legs
+  tube(steerTemp, [-0.08, 0.27, 0.67], [-0.07, 0.52, 0.6], 0.036, RED_SHOCK());
+  for (const s of [-1, 1]) {
+    tube(steerTemp, [s * 0.09, 0.25, 0.68], [s * 0.07, 0.72, 0.53], 0.025, CHROME());
+    // Ergonomic swept-back handlebars & rubber grips so rider grips naturally with relaxed elbow bend
+    tube(steerTemp, [s * 0.1, 1.11, 0.45], [s * 0.35, 1.11, 0.27], 0.022, DARK());
+    // Brake lever right in front of each grip
+    tube(steerTemp, [s * 0.19, 1.1, 0.45], [s * 0.32, 1.09, 0.35], 0.008, CHROME());
+    // Chrome bar-end cap
+    add(steerTemp, new THREE.SphereGeometry(0.025, 10, 8), CHROME(), s * 0.356, 1.11, 0.266);
+    // Twin round chrome mirrors
+    tube(steerTemp, [s * 0.17, 1.13, 0.44], [s * 0.34, 1.34, 0.39], 0.009, CHROME());
+    add(steerTemp, new THREE.SphereGeometry(0.062, 14, 10), CHROME(), s * 0.34, 1.36, 0.39).scale.z = 0.35;
+  }
+  // Handlebar cowl + chrome headlight bezel + bright round headlight
+  add(steerTemp, new THREE.SphereGeometry(0.13, 18, 14), body, 0, 1.1, 0.49).scale.set(1.25, 0.85, 1);
+  add(steerTemp, new THREE.TorusGeometry(0.08, 0.015, 8, 24), CHROME(), 0, 1.1, 0.62);
+  add(steerTemp, new THREE.SphereGeometry(0.076, 16, 12), HEAD(), 0, 1.1, 0.61).scale.z = 0.4;
+
+  // Shift baked steering assembly into steerPivot's local frame
+  steerTemp.position.set(-STEER_ORIGIN.x, -STEER_ORIGIN.y, -STEER_ORIGIN.z);
+  steerPivot.add(bake(steerTemp, 'scooter_steer_mesh'));
+
+  // Spinning front wheel (child of steerPivot so it steers AND spins!)
+  const frontWheel = buildCenteredWheel(WHEEL_RADIUS, 0.12, 'scooter_front_wheel');
+  frontWheel.position.set(0, WHEEL_RADIUS - STEER_ORIGIN.y, 0.68 - STEER_ORIGIN.z);
+  steerPivot.add(frontWheel);
+
+  // === 4. DYNAMIC BRAKE LIGHT + GLOW HALO + POINT LIGHT ===
+  const brakeMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0xff1e2a,
+    emissiveIntensity: 0.45,
+    roughness: 0.18,
+    metalness: 0.1,
+  });
+  const brakeLens = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.095, 0.045), brakeMat);
+  brakeLens.position.set(0, 0.67, -1.045);
+  root.add(brakeLens);
+
+  // Translucent red bloom halo around taillight (scales up brightly when braking)
+  const brakeHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xff2a36,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const brakeHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.24), brakeHaloMat);
+  brakeHalo.position.set(0, 0.67, -1.078);
+  brakeHalo.rotation.y = Math.PI;
+  root.add(brakeHalo);
+
+  // Real dynamic red PointLight behind taillight so asphalt & rear glow red when braking!
+  const brakePointLight = new THREE.PointLight(0xff1e2a, 0, 5.0, 2);
+  brakePointLight.position.set(0, 0.68, -1.22);
+  root.add(brakePointLight);
+
+  // === 5. RIDER IK ANCHOR POINTS ===
+  // Character faces +Z on the bike, so +X is character LEFT, -X is character RIGHT.
+  const seat = new THREE.Object3D();
+  seat.name = 'anchor_seat';
+  seat.position.set(0, 0.9, -0.18);
+  root.add(seat);
+
+  // Handlebar grip anchors are children of steerPivot -> move automatically when handlebars turn!
+  const gripLeft = new THREE.Object3D();
+  gripLeft.name = 'anchor_grip_left';
+  gripLeft.position.set(0.28 - STEER_ORIGIN.x, 1.11 - STEER_ORIGIN.y, 0.3 - STEER_ORIGIN.z);
+  steerPivot.add(gripLeft);
+
+  const gripRight = new THREE.Object3D();
+  gripRight.name = 'anchor_grip_right';
+  gripRight.position.set(-0.28 - STEER_ORIGIN.x, 1.11 - STEER_ORIGIN.y, 0.3 - STEER_ORIGIN.z);
+  steerPivot.add(gripRight);
+
+  // Footrest anchors on the footboard deck
+  const footrestLeft = new THREE.Object3D();
+  footrestLeft.name = 'anchor_footrest_left';
+  footrestLeft.position.set(0.155, 0.435, 0.14);
+  root.add(footrestLeft);
+
+  const footrestRight = new THREE.Object3D();
+  footrestRight.name = 'anchor_footrest_right';
+  footrestRight.position.set(-0.155, 0.435, 0.14);
+  root.add(footrestRight);
+
+  return {
+    root,
+    steerPivot,
+    frontWheel,
+    rearWheel,
+    wheelRadius: WHEEL_RADIUS,
+    anchors: {
+      seat,
+      gripLeft,
+      gripRight,
+      footrestLeft,
+      footrestRight,
+    },
+    setBrakeLight(braking) {
+      brakeMat.emissiveIntensity = braking ? 4.2 : 0.45;
+      brakeMat.color.setHex(braking ? 0xff4d5a : 0xb91c1c);
+      brakeHaloMat.opacity = braking ? 0.55 : 0.0;
+      brakePointLight.intensity = braking ? 3.8 : 0.0;
+    },
+  };
+}
+
+/**
  * Mobil Listrik Hyundai IONIQ 5:
  * - Siluet origami tajam + atap panoramik hitam + spoiler belakang
  * - Lampu Parametric Pixel LED depan (putih) & belakang (merah)
