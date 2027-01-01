@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createRegularMotor } from '../assets/vehicles/index.js';
+import { createPlayerCharacter } from './playerCharacter.js';
 
 export const KOSAN_LOCATION = {
   x: -172,
@@ -30,89 +31,7 @@ function makePlateTexture(text = 'B 3172 YRS') {
 }
 
 /**
- * Animated on-foot player character (mahasiswa wearing dark casual jacket, jeans & backpack).
- */
-function createWalkingPlayerMesh() {
-  const g = new THREE.Group();
-  g.name = 'player_on_foot';
-
-  const jacketMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.72 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.6 });
-  const jeansMat = new THREE.MeshStandardMaterial({ color: 0x284b7a, roughness: 0.85 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd6a67d, roughness: 0.72 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.85 });
-  const bagMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.72 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
-
-  // Torso
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.24), jacketMat);
-  torso.position.set(0, 1.06, 0);
-  torso.castShadow = true;
-  g.add(torso);
-
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.06, 0.25), stripeMat);
-  stripe.position.set(0, 1.15, 0);
-  g.add(stripe);
-
-  // Backpack
-  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.18), bagMat);
-  bag.position.set(0, 1.08, -0.2);
-  bag.castShadow = true;
-  g.add(bag);
-
-  // Head & hair
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), skinMat);
-  head.position.set(0, 1.5, 0);
-  head.castShadow = true;
-  g.add(head);
-
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    hairMat,
-  );
-  hair.position.set(0, 1.52, -0.01);
-  g.add(hair);
-
-  // Pivoted legs
-  const makeLeg = (sx) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(sx * 0.11, 0.76, 0);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.74, 0.16), jeansMat);
-    leg.position.y = -0.37;
-    leg.castShadow = true;
-    pivot.add(leg);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.24), shoeMat);
-    shoe.position.set(0, -0.72, 0.04);
-    pivot.add(shoe);
-    g.add(pivot);
-    return pivot;
-  };
-
-  // Pivoted arms
-  const makeArm = (sx) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(sx * 0.28, 1.3, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.13), jacketMat);
-    arm.position.y = -0.25;
-    arm.castShadow = true;
-    pivot.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), skinMat);
-    hand.position.y = -0.52;
-    pivot.add(hand);
-    g.add(pivot);
-    return pivot;
-  };
-
-  g.userData.legL = makeLeg(-1);
-  g.userData.legR = makeLeg(1);
-  g.userData.armL = makeArm(-1);
-  g.userData.armR = makeArm(1);
-
-  return g;
-}
-
-/**
- * Player's sporty white-black Indonesian matic scooter + toggleable seated rider.
+ * Player's sporty white-black Indonesian matic scooter (rider is now the rigged GLB character).
  */
 function createPlayerBikeMesh() {
   const root = new THREE.Group();
@@ -141,65 +60,6 @@ function createPlayerBikeMesh() {
   brakeLight.position.set(0, 0.67, -1.05);
   root.add(brakeLight);
 
-  // Seated rider (visible ONLY when player is mounted on the motorbike!)
-  const jacketMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.72 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.75 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.6 });
-  const jeansMat = new THREE.MeshStandardMaterial({ color: 0x284b7a, roughness: 0.85 });
-  const helmetMat = new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.25, metalness: 0.4 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
-
-  const rider = new THREE.Group();
-  for (const s of [-1, 1]) {
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.44, 8), jeansMat);
-    thigh.position.set(s * 0.14, 0.9, -0.14);
-    thigh.rotation.x = Math.PI / 2 - 0.12;
-    rider.add(thigh);
-
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.48, 8), jeansMat);
-    shin.position.set(s * 0.15, 0.64, 0.1);
-    shin.rotation.x = -0.22;
-    rider.add(shin);
-
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.22), darkMat);
-    shoe.position.set(s * 0.15, 0.4, 0.18);
-    rider.add(shoe);
-
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.058, 0.36, 8), sleeveMat);
-    upperArm.position.set(s * 0.25, 1.28, -0.1);
-    upperArm.rotation.x = 0.85;
-    upperArm.rotation.z = s * -0.25;
-    rider.add(upperArm);
-
-    const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.048, 0.36, 8), sleeveMat);
-    foreArm.position.set(s * 0.29, 1.15, 0.2);
-    foreArm.rotation.x = 1.42;
-    rider.add(foreArm);
-  }
-
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.34, 6, 12), jacketMat);
-  torso.position.set(0, 1.2, -0.32);
-  torso.rotation.x = 0.22;
-  torso.castShadow = true;
-  rider.add(torso);
-
-  const backStripe = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.055, 0.06), stripeMat);
-  backStripe.position.set(0, 1.32, -0.5);
-  backStripe.rotation.x = 0.22;
-  rider.add(backStripe);
-
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.175, 16, 14), helmetMat);
-  helmet.position.set(0, 1.63, -0.2);
-  helmet.castShadow = true;
-  rider.add(helmet);
-
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.05), darkMat);
-  visor.position.set(0, 1.62, -0.04);
-  rider.add(visor);
-
-  rider.visible = false; // Starts parked without rider!
-  root.add(rider);
-  root.userData.rider = rider;
   root.userData.brakeMat = brakeMat;
   return root;
 }
@@ -207,6 +67,7 @@ function createPlayerBikeMesh() {
 /**
  * Unified Playable Controller:
  * - Starts ON FOOT at Kosan Mahasiswa front porch (Jl. Cempaka Putih Tengah I)
+ * - Uses rigged humanoid GLB student character (Male.glb) with AnimationMixer
  * - Walk with WASD / Arrows, hold Shift to Sprint (Lari!), drag mouse to look 360°
  * - Walk up to your parked motorbike in the Kosan yard and press [E] / [F] to mount & ride!
  * - Press [E] / [F] anytime while stopped/slow on the bike to dismount and explore on foot!
@@ -215,9 +76,9 @@ export function createPlayerMotorController(domElement, soundEngine) {
   const group = new THREE.Group();
   group.name = 'player_controller_root';
 
-  const walkMesh = createWalkingPlayerMesh();
+  const playerChar = createPlayerCharacter();
   const bikeMesh = createPlayerBikeMesh();
-  group.add(walkMesh, bikeMesh);
+  group.add(playerChar.root, bikeMesh);
 
   // Subtle glowing ring on the ground around the parked bike so player spots it immediately
   const markerRing = new THREE.Mesh(
@@ -293,6 +154,23 @@ export function createPlayerMotorController(domElement, soundEngine) {
     if (soundEngine) soundEngine.setHorn(false);
   }
 
+  function attachCharacterToBike() {
+    bikeMesh.add(playerChar.root);
+    // Position character root so pelvis rests on scooter seat (refined with anchors + 2-bone IK in Stage 2)
+    playerChar.root.position.set(0, 0.04, -0.34);
+    playerChar.root.rotation.set(0, 0, 0);
+    playerChar.setHelmetVisible(true);
+    playerChar.setLocomotion({ mode: 'sit', speed: 0 });
+  }
+
+  function detachCharacterToWorld() {
+    group.add(playerChar.root);
+    playerChar.root.position.set(state.x, state.y, state.z);
+    playerChar.root.rotation.set(0, state.heading, 0);
+    playerChar.setHelmetVisible(false);
+    playerChar.setLocomotion({ mode: 'idle', speed: 0 });
+  }
+
   function toggleMount() {
     if (soundEngine) soundEngine.unlock();
     if (state.isMounted) {
@@ -301,8 +179,6 @@ export function createPlayerMotorController(domElement, soundEngine) {
       state.speed = 0;
       state.lean = 0;
       bikeMesh.rotation.z = 0;
-      bikeMesh.userData.rider.visible = false;
-      walkMesh.visible = true;
       markerRing.visible = true;
       if (soundEngine) soundEngine.setHorn(false);
 
@@ -311,6 +187,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
       state.x = state.bikeX + leftX * 1.35;
       state.z = state.bikeZ + leftZ * 1.35;
       state.heading = state.bikeHeading;
+      detachCharacterToWorld();
     } else if (state.nearBike) {
       // Mount the parked motorbike!
       state.isMounted = true;
@@ -319,9 +196,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
       state.z = state.bikeZ;
       state.heading = state.bikeHeading;
       state.camYawOffset = 0;
-      walkMesh.visible = false;
-      bikeMesh.userData.rider.visible = true;
       markerRing.visible = false;
+      attachCharacterToBike();
       if (soundEngine) soundEngine.playIgnition();
     }
   }
@@ -455,13 +331,9 @@ export function createPlayerMotorController(domElement, soundEngine) {
     state.camPitch = 0.25;
     state.camDistOffset = 0;
 
-    walkMesh.visible = true;
-    walkMesh.position.set(state.x, state.y, state.z);
-    walkMesh.rotation.set(0, state.heading, 0);
-
-    bikeMesh.userData.rider.visible = false;
     bikeMesh.position.set(state.bikeX, state.bikeY, state.bikeZ);
     bikeMesh.rotation.set(0, state.bikeHeading, 0);
+    detachCharacterToWorld();
 
     markerRing.visible = true;
     markerRing.position.set(state.bikeX, 0.16, state.bikeZ);
@@ -478,6 +350,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
     if (!isPlayMode) {
       camInitialized = false;
       isDragging = false;
+      playerChar.update(dt);
       if (soundEngine) {
         soundEngine.updateEngine({ isMounted: false, speed: 0, isPlayMode: false });
         soundEngine.setHorn(false);
@@ -547,6 +420,9 @@ export function createPlayerMotorController(domElement, soundEngine) {
         bikeMesh.userData.brakeMat.emissiveIntensity = braking ? 2.4 : 0.45;
       }
 
+      playerChar.setLocomotion({ mode: 'sit', speed: state.speed });
+      playerChar.update(dt);
+
       // Update continuous scooter engine sound
       if (soundEngine) {
         soundEngine.updateEngine({ isMounted: true, speed: state.speed, maxSpeed: 28, isPlayMode: true });
@@ -571,8 +447,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
       const moving = moveForward !== 0 || moveStrafe !== 0;
 
       state.isSprinting = moving && keys.sprint;
-      const targetSpd = moving ? (keys.sprint ? 7.4 : 3.2) : 0;
-      state.speed = THREE.MathUtils.lerp(state.speed, targetSpd, Math.min(1, dt * 12));
+      const targetSpd = moving ? (keys.sprint ? 6.4 : 2.6) : 0;
+      state.speed = THREE.MathUtils.lerp(state.speed, targetSpd, Math.min(1, dt * 11));
 
       if (moving) {
         // Move relative to current camera yaw so WASD + Mouse look feels completely natural!
@@ -601,28 +477,28 @@ export function createPlayerMotorController(domElement, soundEngine) {
         // Compensate camYawOffset so camera doesn't spin abruptly when pressing A/D on foot!
         state.camYawOffset -= stepTurn;
 
-        state.walkPhase += dt * state.speed * 3.1;
+        // Advance stride phase proportional to real ground distance so footsteps sync with gait!
+        const stepDist = state.isSprinting ? 1.275 : 0.76;
+        state.walkPhase += (state.speed * dt) / stepDist;
 
-        // Play stride-synced footstep sound on every half-cycle (left / right foot strike!)
-        const halfCycle = Math.floor(state.walkPhase / Math.PI);
-        if (halfCycle !== lastStepHalfCycle) {
-          lastStepHalfCycle = halfCycle;
+        const stepIdx = Math.floor(state.walkPhase);
+        if (stepIdx !== lastStepHalfCycle) {
+          lastStepHalfCycle = stepIdx;
           if (soundEngine) {
             soundEngine.playFootstep({ isSprinting: state.isSprinting });
           }
         }
       }
 
-      // Animate legs & arms smoothly
-      const swing = moving ? Math.sin(state.walkPhase) * (keys.sprint ? 0.78 : 0.48) : 0;
-      const bob = moving ? Math.abs(Math.sin(state.walkPhase)) * (keys.sprint ? 0.08 : 0.04) : 0;
-      walkMesh.userData.legL.rotation.x = THREE.MathUtils.lerp(walkMesh.userData.legL.rotation.x, swing, Math.min(1, dt * 14));
-      walkMesh.userData.legR.rotation.x = THREE.MathUtils.lerp(walkMesh.userData.legR.rotation.x, -swing, Math.min(1, dt * 14));
-      walkMesh.userData.armL.rotation.x = THREE.MathUtils.lerp(walkMesh.userData.armL.rotation.x, -swing * 0.85, Math.min(1, dt * 14));
-      walkMesh.userData.armR.rotation.x = THREE.MathUtils.lerp(walkMesh.userData.armR.rotation.x, swing * 0.85, Math.min(1, dt * 14));
+      // Drive GLB AnimationMixer with smooth crossFade & speed-matched stride rate
+      const locoMode =
+        !moving && state.speed < 0.25 ? 'idle' : state.isSprinting || state.speed > 4.2 ? 'run' : 'walk';
+      playerChar.setLocomotion({ mode: locoMode, speed: state.speed });
+      playerChar.update(dt);
 
-      walkMesh.position.set(state.x, state.y + bob, state.z);
-      walkMesh.rotation.set(0, state.heading, 0);
+      // Keep feet grounded (vertical gait bob is handled inside the skeleton's pelvis track)
+      playerChar.root.position.set(state.x, state.y, state.z);
+      playerChar.root.rotation.set(0, state.heading, 0);
 
       // Keep parked bike & pulsing green ring at its parked spot
       bikeMesh.position.set(state.bikeX, state.bikeY, state.bikeZ);
