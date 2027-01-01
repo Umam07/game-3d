@@ -547,14 +547,25 @@ interactPrompt.addEventListener('click', () => {
 const bigmapOverlay = document.getElementById('bigmap-overlay');
 const bigmapCanvas = document.getElementById('bigmap-canvas');
 const btnCloseBigmap = document.getElementById('btn-close-bigmap');
+const btnMapZoomIn = document.getElementById('btn-map-zoom-in');
+const btnMapZoomOut = document.getElementById('btn-map-zoom-out');
+const bigmapZoomLabel = document.getElementById('bigmap-zoom-label');
+const bigmapDistEl = document.getElementById('bigmap-dist');
+const bigmapStatusEl = document.getElementById('bigmap-status');
 const minimapBox = document.getElementById('minimap-box');
 let bigmapOpen = false;
+let bigmapZoom = 1.0;
+
+function setBigmapZoom(next) {
+  bigmapZoom = THREE.MathUtils.clamp(next, 0.55, 2.2);
+  if (bigmapZoomLabel) bigmapZoomLabel.textContent = `${Math.round(bigmapZoom * 100)}%`;
+}
 
 function setBigmapOpen(open) {
   bigmapOpen = Boolean(open);
   bigmapOverlay.classList.toggle('hidden', !bigmapOpen);
   if (bigmapOpen) {
-    minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions());
+    minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions(), { zoom: bigmapZoom });
   }
 }
 
@@ -563,6 +574,27 @@ btnCloseBigmap.addEventListener('click', () => {
   setBigmapOpen(false);
   btnCloseBigmap.blur();
 });
+if (btnMapZoomIn) {
+  btnMapZoomIn.addEventListener('click', () => {
+    setBigmapZoom(bigmapZoom + 0.25);
+    btnMapZoomIn.blur();
+  });
+}
+if (btnMapZoomOut) {
+  btnMapZoomOut.addEventListener('click', () => {
+    setBigmapZoom(bigmapZoom - 0.25);
+    btnMapZoomOut.blur();
+  });
+}
+bigmapCanvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!bigmapOpen) return;
+    e.preventDefault();
+    setBigmapZoom(bigmapZoom + (e.deltaY < 0 ? 0.15 : -0.15));
+  },
+  { passive: false },
+);
 bigmapOverlay.addEventListener('click', (e) => {
   if (e.target === bigmapOverlay) setBigmapOpen(false);
 });
@@ -590,7 +622,7 @@ window.addEventListener('resize', () => {
 
 // Render loop
 const clock = new THREE.Clock();
-let minimapTimer = 0;
+let audioTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -610,9 +642,10 @@ function animate() {
   // Keep sky dome centered around camera
   skyDome.position.copy(camera.position);
 
-  // Update speedometer, interaction prompt & GPS minimap
+  // Update speedometer, interaction prompt & 60 FPS GPS minimap
   if (networkGroup.visible) {
-    speedValueEl.textContent = playerMotor.getSpeedKmh();
+    const speedKmh = playerMotor.getSpeedKmh();
+    speedValueEl.textContent = speedKmh;
     speedModeLabelEl.textContent = playerMotor.getSpeedModeLabel();
 
     if (isRiding) {
@@ -621,32 +654,42 @@ function animate() {
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.remove('hidden');
         legendRide.innerHTML =
-          '<span><strong>WASD / ↑↓←→</strong> Kendarai</span><span><strong>Klik Kiri/Kanan</strong> Kamera</span><span><strong>M</strong> Peta Luas</span><span><strong>H</strong> Klakson</span><span><strong>Spasi</strong> Rem</span>';
+          '<span><strong>WASD</strong> Kendarai</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>H</strong> Klakson</span><span><strong>Spasi</strong> Rem</span>';
       } else if (playerMotor.state.nearBike) {
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Motor';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
         legendRide.innerHTML =
-          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Klik Kiri/Kanan</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>E</strong> Naik Motor</span>';
+          '<span><strong>WASD</strong> Jalan</span><span><strong>Shift</strong> Lari</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>E</strong> Naik Motor</span>';
       } else {
         interactPrompt.classList.add('hidden');
         btnHorn.classList.add('hidden');
         legendRide.innerHTML =
-          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Klik Kiri/Kanan</strong> Kamera</span><span><strong>M</strong> Peta Luas</span>';
+          '<span><strong>WASD</strong> Jalan</span><span><strong>Shift</strong> Lari</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span>';
       }
     } else {
       interactPrompt.classList.add('hidden');
       btnHorn.classList.add('hidden');
     }
 
-    minimapTimer += dt;
-    if (minimapTimer >= 0.05) {
-      minimapTimer = 0;
-      const trafficPos = getTrafficPositions();
-      minimap.draw(playerMotor.state, trafficPos);
-      if (bigmapOpen) {
-        minimap.drawExpanded(bigmapCanvas, playerMotor.state, trafficPos);
+    // 60 FPS lag-free minimap & expanded map rendering (single offscreen drawImage blit!)
+    const trafficPos = getTrafficPositions();
+    minimap.draw(playerMotor.state, trafficPos);
+    if (bigmapOpen) {
+      minimap.drawExpanded(bigmapCanvas, playerMotor.state, trafficPos, { zoom: bigmapZoom });
+      if (bigmapDistEl) bigmapDistEl.textContent = `YARSI: ${minimap.getDistanceToYarsi(playerMotor.state)} m`;
+      if (bigmapStatusEl) {
+        bigmapStatusEl.textContent = playerMotor.state.isMounted
+          ? `Motor · ${speedKmh} km/j`
+          : playerMotor.state.isSprinting
+            ? 'Lari'
+            : 'Jalan Kaki';
       }
+    }
+
+    audioTimer += dt;
+    if (audioTimer >= 0.05) {
+      audioTimer = 0;
       const lx = isRiding ? playerMotor.state.x : camera.position.x;
       const lz = isRiding ? playerMotor.state.z : camera.position.z;
       soundEngine.updateTrafficSound(lx, lz, trafficPos, trafficRunning);

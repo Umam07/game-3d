@@ -3,33 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Open World — Universitas YARSI 3D (Tahap 3)</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f172a'/%3E%3Cpath d='M9 28L13 4h6l4 24z' fill='%23475569'/%3E%3Cpath d='M16 6v5m0 3v5m0 3v4' stroke='%23facc15' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <title>Universitas YARSI 3D — Open World</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1120'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2322c55e'/%3E%3C/svg%3E" />
   </head>
   <body>
     <div id="app"></div>
 
-    <!-- Top header HUD -->
+    <!-- Minimalist Top HUD -->
     <header class="hud-top">
       <div class="brand">
-        <span class="badge">TAHAP 3</span>
+        <span class="brand-dot" aria-hidden="true"></span>
         <div>
-          <h1>Open World — Universitas YARSI</h1>
-          <p>Jalan + Busway · Kampus YARSI · Kosan · Ojol, Mobil &amp; TransJakarta</p>
+          <h1>Universitas YARSI</h1>
+          <p>Cempaka Putih · Jakarta</p>
         </div>
       </div>
 
       <nav class="mode-switch" aria-label="Mode tampilan">
-        <button id="btn-ride" class="active">Main (Kosan)</button>
+        <button id="btn-ride" class="active">Main</button>
         <button id="btn-network">Kamera Bebas</button>
-        <button id="btn-catalog">Katalog Aset (30)</button>
+        <button id="btn-catalog">Katalog (30)</button>
       </nav>
     </header>
 
     <!-- Floating asset list sidebar (shown in Catalog Mode) -->
     <aside id="catalog-panel" class="catalog-panel hidden">
       <div class="panel-header">
-        <h2>Daftar Aset Modular</h2>
+        <h2>Daftar Aset</h2>
         <button id="btn-grid-all" class="btn-mini">Lihat Semua</button>
       </div>
       <div id="asset-list" class="asset-list"></div>
@@ -45,7 +45,7 @@
       <p id="insp-desc"></p>
       <div class="inspector-actions">
         <code id="insp-id">road_arterial_busway</code>
-        <button id="btn-back-grid" class="btn-mini">Kembali ke Grid</button>
+        <button id="btn-back-grid" class="btn-mini">Kembali</button>
       </div>
     </section>
 
@@ -54,15 +54,16 @@
       Tekan <kbd>E</kbd> untuk Naik Motor
     </button>
 
-    <!-- Bottom-left GPS Minimap & Speedometer (shown in Main & Kamera Bebas) -->
+    <!-- Minimalist Bottom-Left GPS Minimap & Speedometer -->
     <section id="minimap-hud" class="minimap-hud">
-      <div id="minimap-box" class="minimap-box" title="Klik atau tekan M untuk membuka Peta Luas">
-        <canvas id="minimap-canvas" width="210" height="145"></canvas>
+      <div id="minimap-box" class="minimap-box" title="Klik atau tekan M untuk membuka Peta">
+        <canvas id="minimap-canvas" width="204" height="140"></canvas>
+        <span class="minimap-badge">Peta <kbd>M</kbd></span>
       </div>
       <div class="speedo-box">
         <div class="speedo-main">
           <span id="speed-value">0</span>
-          <span class="speedo-unit">km/jam</span>
+          <span class="speedo-unit">km/j</span>
         </div>
         <div class="speedo-sub">
           <button id="btn-speed-mode" class="speed-chip" title="Ganti mode kecepatan (V)">
@@ -78,34 +79,47 @@
       </div>
     </section>
 
-    <!-- Wide Overview Map Modal (toggled with [M]) -->
-    <div id="bigmap-overlay" class="bigmap-overlay hidden" role="dialog" aria-label="Peta Luas">
+    <!-- Clean Wide Overview Map Modal (toggled with [M]) -->
+    <div id="bigmap-overlay" class="bigmap-overlay hidden" role="dialog" aria-label="Peta Wilayah">
       <div class="bigmap-card">
         <div class="bigmap-header">
-          <div>
-            <h2>Peta Wilayah — Universitas YARSI &amp; Cempaka Putih</h2>
-            <p>Arah Utara di atas · Posisi pemain, kampus, kosan &amp; lalu lintas real-time</p>
+          <div class="bigmap-title">
+            <h2>Peta Cempaka Putih</h2>
+            <div class="bigmap-pills">
+              <span id="bigmap-dist" class="map-pill">YARSI: 0 m</span>
+              <span id="bigmap-status" class="map-pill">Jalan Kaki</span>
+            </div>
           </div>
-          <button id="btn-close-bigmap" class="btn-mini">Tutup <kbd>M</kbd></button>
+          <div class="bigmap-actions">
+            <div class="zoom-group" aria-label="Zoom peta">
+              <button id="btn-map-zoom-out" class="btn-icon" title="Perkecil">−</button>
+              <span id="bigmap-zoom-label">100%</span>
+              <button id="btn-map-zoom-in" class="btn-icon" title="Perbesar">+</button>
+            </div>
+            <button id="btn-close-bigmap" class="btn-close">Tutup <kbd>M</kbd></button>
+          </div>
         </div>
-        <canvas id="bigmap-canvas" width="760" height="480"></canvas>
+        <div class="bigmap-viewport">
+          <canvas id="bigmap-canvas" width="820" height="490"></canvas>
+        </div>
         <div class="bigmap-legend">
           <span><i class="dot dot-player"></i> Pemain</span>
           <span><i class="dot dot-yarsi"></i> Univ. YARSI</span>
           <span><i class="dot dot-rs"></i> RS YARSI</span>
+          <span><i class="dot dot-halte"></i> Halte YARSI</span>
           <span><i class="dot dot-kosan"></i> Kosan</span>
-          <span><i class="dot dot-busway"></i> Koridor Busway</span>
-          <span><i class="dot dot-traffic"></i> Lalu Lintas</span>
+          <span><i class="dot dot-busway"></i> Busway</span>
+          <span><i class="dot dot-traffic"></i> Traffic</span>
         </div>
       </div>
     </div>
 
-    <!-- Bottom controls hint -->
+    <!-- Minimalist Bottom Controls Bar -->
     <footer class="hud-bottom">
       <div id="legend-ride" class="legend">
-        <span><strong>WASD / ↑↓←→</strong> Kendarai</span>
-        <span><strong>Klik Kiri/Kanan</strong> Kamera</span>
-        <span><strong>M</strong> Peta Luas</span>
+        <span><strong>WASD</strong> Gerak</span>
+        <span><strong>Mouse</strong> Kamera</span>
+        <span><strong>M</strong> Peta</span>
         <span><strong>Spasi</strong> Rem</span>
       </div>
       <div id="legend-orbit" class="legend hidden">
