@@ -6,6 +6,7 @@ import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
 import { loadYarsiGeoJson } from './world/osmProjection.js';
 import { buildOsmRoads } from './world/osmRoads.js';
 import { buildOsmBuildings } from './world/osmBuildings.js';
+import { buildOsmTraffic } from './world/osmTraffic.js';
 import './styles.css';
 
 const ALL_ASSETS = [...BUILDING_ASSET_CATALOG, ...VEHICLE_ASSET_CATALOG, ...ROAD_ASSET_CATALOG];
@@ -119,6 +120,11 @@ loadYarsiGeoJson()
     networkGroup.add(osmBuildings.group);
     networkGroup.userData.buildingStats = osmBuildings.stats;
 
+    const osmTraffic = buildOsmTraffic(osmRoads.roadPolylines);
+    networkGroup.add(osmTraffic.group);
+    networkGroup.userData.updateTraffic = osmTraffic.update;
+    networkGroup.userData.trafficStats = osmTraffic.stats;
+
     const b = osmRoads.stats.bounds;
     osmCameraTarget = [b.centerX, 0, b.centerZ * 0.65];
     osmCameraPos = [b.centerX - 650, 920, b.centerZ * 0.65 + 1020];
@@ -130,6 +136,7 @@ loadYarsiGeoJson()
     window.__OSM_STATS__ = {
       roads: osmRoads.stats,
       buildings: osmBuildings.stats,
+      traffic: osmTraffic.stats,
       drawCalls: renderer.info.render.calls,
     };
   })
