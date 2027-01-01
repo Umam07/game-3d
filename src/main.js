@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ROAD_ASSET_CATALOG } from './assets/roads/index.js';
 import { BUILDING_ASSET_CATALOG } from './assets/buildings/index.js';
+import { VEHICLE_ASSET_CATALOG } from './assets/vehicles/index.js';
 import { buildDemoRoadNetwork } from './world/demoRoadNetwork.js';
 import './styles.css';
 
-const ALL_ASSETS = [...BUILDING_ASSET_CATALOG, ...ROAD_ASSET_CATALOG];
+const ALL_ASSETS = [...BUILDING_ASSET_CATALOG, ...VEHICLE_ASSET_CATALOG, ...ROAD_ASSET_CATALOG];
 
 const container = document.getElementById('app');
 
@@ -268,7 +269,14 @@ btnReset.addEventListener('click', () => {
   }
 });
 
-// Start in Peta Jalan mode
+const btnTraffic = document.getElementById('btn-traffic');
+let trafficRunning = true;
+btnTraffic.addEventListener('click', () => {
+  trafficRunning = !trafficRunning;
+  btnTraffic.textContent = trafficRunning ? 'Traffic: Jalan' : 'Traffic: Jeda';
+});
+
+// Start in Peta Dunia mode
 showNetworkMode();
 
 // Resize handling
@@ -279,8 +287,13 @@ window.addEventListener('resize', () => {
 });
 
 // Render loop
+const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (trafficRunning && networkGroup.visible && networkGroup.userData.updateTraffic) {
+    networkGroup.userData.updateTraffic(dt);
+  }
   controls.update();
   renderer.render(scene, camera);
 }

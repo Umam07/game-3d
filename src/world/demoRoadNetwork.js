@@ -13,7 +13,13 @@ import {
   createStreetTree,
   createTransjakartaHalte,
 } from '../assets/roads/index.js';
-import { createYarsiCampusComplex } from '../assets/buildings/index.js';
+import { createYarsiCampusComplex, createKosanBuilding } from '../assets/buildings/index.js';
+import {
+  createTransjakartaBus,
+  createOjolMotor,
+  createRegularMotor,
+  createCityCar,
+} from '../assets/vehicles/index.js';
 
 function makeLocationMarker(label, color = '#16a34a', sublabel = '') {
   const group = new THREE.Group();
@@ -195,21 +201,86 @@ export function buildDemoRoadNetwork() {
   gang1.position.set(0, 0, T + T / 2 + 9);
   world.add(gang1);
 
-  // Light footprint lots for future Kosan area
-  const kosPad = new THREE.Mesh(
-    new THREE.BoxGeometry(26, 0.08, 18),
-    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.9, transparent: true, opacity: 0.24 }),
-  );
-  kosPad.position.set(-18, 0.01, T + T / 2 + 9);
-  world.add(kosPad);
+  // === 4. Area Kosan: 2-Story Kosan Mahasiswa + Parked Scooters ===
+  const kosBuilding = createKosanBuilding({ width: 16, depth: 10, height: 7.4 });
+  kosBuilding.position.set(-18, 0, T + T / 2 + 9);
+  kosBuilding.rotation.y = Math.PI / 2;
+  world.add(kosBuilding);
 
-  const kosMarker = makeLocationMarker('AREA KOSAN', '#0284c7', 'Titik Awal / Spawn Pemain');
-  kosMarker.position.set(-18, 0.5, T + T / 2 + 9);
+  // Two parked scooters in front of the kosan
+  const parked1 = createRegularMotor({ color: 0xdc2626 });
+  parked1.position.set(-10.8, 0, T + T / 2 + 7.2);
+  parked1.rotation.y = -Math.PI / 2 + 0.12;
+  const parked2 = createRegularMotor({ color: 0x0284c7 });
+  parked2.position.set(-10.8, 0, T + T / 2 + 10.6);
+  parked2.rotation.y = -Math.PI / 2 - 0.1;
+  world.add(parked1, parked2);
+
+  const kosMarker = makeLocationMarker('KOSAN MAHASISWA', '#0284c7', 'Titik Awal / Spawn Pemain');
+  kosMarker.position.set(-18, 8.6, T + T / 2 + 9);
   world.add(kosMarker);
 
   const streetMarker = makeLocationMarker('JL. LETJEND SUPRAPTO', '#eab308', 'Jalur TransJakarta / Busway');
   streetMarker.position.set(T * 1.4, 0.5, 0);
   world.add(streetMarker);
+
+  // === 5. Animated Jakarta Traffic (Busway, Mobil, Ojol, Motor) ===
+  const traffic = [];
+  const laneLimit = 2.5 * T; // wrap seamlessly along main arterial X axis
+
+  // Bus TransJakarta 1 (Eastbound in dedicated Busway lane)
+  const tjEast = createTransjakartaBus();
+  tjEast.position.set(-18, 0, 1.8);
+  tjEast.rotation.y = Math.PI / 2;
+  world.add(tjEast);
+  traffic.push({ mesh: tjEast, dir: 1, speed: 9.5, limit: laneLimit });
+
+  // Bus TransJakarta 2 (Westbound in dedicated Busway lane)
+  const tjWest = createTransjakartaBus();
+  tjWest.position.set(22, 0, -1.8);
+  tjWest.rotation.y = -Math.PI / 2;
+  world.add(tjWest);
+  traffic.push({ mesh: tjWest, dir: -1, speed: 8.8, limit: laneLimit });
+
+  // City Cars in outer regular lanes
+  const car1 = createCityCar({ color: 0xf1f5f9 });
+  car1.position.set(-34, 0, 6.2);
+  car1.rotation.y = Math.PI / 2;
+  world.add(car1);
+  traffic.push({ mesh: car1, dir: 1, speed: 12.2, limit: laneLimit });
+
+  const car2 = createCityCar({ color: 0x3b82f6 });
+  car2.position.set(36, 0, -6.2);
+  car2.rotation.y = -Math.PI / 2;
+  world.add(car2);
+  traffic.push({ mesh: car2, dir: -1, speed: 11.4, limit: laneLimit });
+
+  // Ojol riders cruising smoothly
+  const ojol1 = createOjolMotor();
+  ojol1.position.set(12, 0, 7.6);
+  ojol1.rotation.y = Math.PI / 2;
+  world.add(ojol1);
+  traffic.push({ mesh: ojol1, dir: 1, speed: 13.8, limit: laneLimit });
+
+  const ojol2 = createOjolMotor();
+  ojol2.position.set(-8, 0, -7.5);
+  ojol2.rotation.y = -Math.PI / 2;
+  world.add(ojol2);
+  traffic.push({ mesh: ojol2, dir: -1, speed: 13.2, limit: laneLimit });
+
+  // Parked Ojol waiting politely near drop-off campus loop!
+  const ojolWait = createOjolMotor();
+  ojolWait.position.set(6.5, 0, -34.2);
+  ojolWait.rotation.y = -Math.PI * 0.65;
+  world.add(ojolWait);
+
+  world.userData.updateTraffic = (dt) => {
+    for (const v of traffic) {
+      v.mesh.position.x += v.dir * v.speed * dt;
+      if (v.dir > 0 && v.mesh.position.x > v.limit) v.mesh.position.x = -v.limit;
+      if (v.dir < 0 && v.mesh.position.x < -v.limit) v.mesh.position.x = v.limit;
+    }
+  };
 
   return world;
 }

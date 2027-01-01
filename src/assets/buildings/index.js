@@ -6,6 +6,7 @@ import {
   createRsYarsiTower,
   createYarsiParkingDeck,
 } from './yarsiCampus.js';
+import { createKosanBuilding } from './kosan.js';
 
 export {
   createYarsiCampusComplex,
@@ -14,6 +15,7 @@ export {
   createYarsiWhiteWing,
   createRsYarsiTower,
   createYarsiParkingDeck,
+  createKosanBuilding,
 };
 
 export const BUILDING_ASSET_CATALOG = [
@@ -70,5 +72,14 @@ export const BUILDING_ASSET_CATALOG = [
     desc: 'Gedung parkir bertingkat warna putih dengan garis bukaan ventilasi horizontal gelap dan sirip ramp miring di sisi kanan.',
     build: () => createYarsiParkingDeck(),
     cameraDist: 28,
+  },
+  {
+    id: 'bldg_kosan_mahasiswa',
+    name: 'Kosan Mahasiswa (2 Lt)',
+    category: 'Bangunan Kosan',
+    size: '16 × 10 × 7.4 m',
+    desc: 'Bangunan kos 2 lantai khas mahasiswa Jakarta dengan balkon koridor, unit AC, atap genteng terakota, toren air oranye, dan papan KOSAN MAHASISWA.',
+    build: () => createKosanBuilding(),
+    cameraDist: 24,
   },
 ];
