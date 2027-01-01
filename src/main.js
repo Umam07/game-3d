@@ -41,12 +41,12 @@ controls.maxPolarAngle = Math.PI / 2 - 0.04;
 controls.minDistance = 4;
 controls.maxDistance = 5200;
 
-// Lighting presets (Siang / Sore / Malam)
-const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 0.9);
+// Lighting presets (Siang / Sore / Malam) — bright natural Jakarta daylight
+const hemiLight = new THREE.HemisphereLight(0xcfe4ff, 0x8a8275, 1.4);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
-sunLight.position.set(180, 260, 140);
+const sunLight = new THREE.DirectionalLight(0xfff2dd, 2.5);
+sunLight.position.set(200, 300, 150);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 20;
@@ -62,30 +62,42 @@ scene.add(sunLight);
 const TIME_MODES = [
   {
     name: 'Siang',
-    sky: 0x93c5fd,
-    fog: 0xbfe0ff,
-    sunColor: 0xfffbeb,
-    sunIntensity: 1.85,
-    sunPos: [180, 260, 140],
-    hemiIntensity: 0.9,
+    sky: 0x9bc7f5,
+    fog: 0xbfd6ee,
+    fogNear: 400,
+    fogFar: 1800,
+    sunColor: 0xfff2dd,
+    sunIntensity: 2.5,
+    sunPos: [200, 300, 150],
+    hemiSky: 0xcfe4ff,
+    hemiGround: 0x8a8275,
+    hemiIntensity: 1.4,
   },
   {
     name: 'Sore',
-    sky: 0xf59e0b,
-    fog: 0xfde68a,
+    sky: 0xf4a261,
+    fog: 0xf6cba0,
+    fogNear: 350,
+    fogFar: 1650,
     sunColor: 0xffb36b,
-    sunIntensity: 1.5,
-    sunPos: [-220, 90, 120],
-    hemiIntensity: 0.55,
+    sunIntensity: 2.1,
+    sunPos: [-220, 95, 130],
+    hemiSky: 0xffdfc2,
+    hemiGround: 0x6b5b4f,
+    hemiIntensity: 0.95,
   },
   {
     name: 'Malam',
     sky: 0x0f172a,
     fog: 0x1e293b,
+    fogNear: 300,
+    fogFar: 1500,
     sunColor: 0x93c5fd,
-    sunIntensity: 0.45,
+    sunIntensity: 0.65,
     sunPos: [-120, 200, -140],
-    hemiIntensity: 0.35,
+    hemiSky: 0x475569,
+    hemiGround: 0x1e293b,
+    hemiIntensity: 0.55,
   },
 ];
 let timeIndex = 0;
@@ -93,10 +105,12 @@ let timeIndex = 0;
 function applyTimeMode(idx) {
   const mode = TIME_MODES[idx];
   scene.background = new THREE.Color(mode.sky);
-  scene.fog = new THREE.FogExp2(mode.fog, 0.00018);
+  scene.fog = new THREE.Fog(mode.fog, mode.fogNear, mode.fogFar);
   sunLight.color.setHex(mode.sunColor);
   sunLight.intensity = mode.sunIntensity;
   sunLight.position.set(...mode.sunPos);
+  hemiLight.color.setHex(mode.hemiSky);
+  hemiLight.groundColor.setHex(mode.hemiGround);
   hemiLight.intensity = mode.hemiIntensity;
   document.getElementById('btn-time').textContent = mode.name;
 }

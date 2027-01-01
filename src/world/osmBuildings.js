@@ -233,9 +233,10 @@ function buildBuildingParts(outerPts, holesPts, height, wallHex, roofHex) {
 
   const rIdx = new Uint32Array(faces.length * 3);
   for (let i = 0; i < faces.length; i++) {
+    // Flip winding from 2D XY -> 3D XZ so roof faces UP (+Y) and receives full sunlight
     rIdx[i * 3] = faces[i][0];
-    rIdx[i * 3 + 1] = faces[i][1];
-    rIdx[i * 3 + 2] = faces[i][2];
+    rIdx[i * 3 + 1] = faces[i][2];
+    rIdx[i * 3 + 2] = faces[i][1];
   }
 
   const roofGeo = new THREE.BufferGeometry();

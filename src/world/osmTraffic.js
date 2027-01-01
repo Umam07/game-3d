@@ -5,25 +5,10 @@ import {
   createCityCar,
   createOjolMotor,
 } from '../assets/vehicles/index.js';
+import { ROAD_Y } from './osmRoads.js';
 
 const CAR_COLORS = [0xf8fafc, 0xcbd5e1, 0x3b82f6, 0x1e293b, 0xef4444, 0x64748b, 0xeab308];
-
-// Must match Y_LAYER_BY_CLASS in osmRoads.js so tires sit flush on each road class
-const Y_LAYER_BY_CLASS = {
-  busway: 0.72,
-  motorway: 0.56,
-  trunk: 0.44,
-  primary: 0.44,
-  motorway_link: 0.38,
-  trunk_link: 0.34,
-  secondary: 0.28,
-  secondary_link: 0.24,
-  tertiary: 0.2,
-  tertiary_link: 0.16,
-  residential: 0.1,
-  living_street: 0.08,
-  service: 0.04,
-};
+const Y_LAYER_BY_CLASS = ROAD_Y;
 
 /**
  * Bake any hierarchical vehicle THREE.Group into a SINGLE vertex-colored BufferGeometry
