@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadHumanoidNpcAssets, createSingleHumanoidNpc } from '../../world/humanoidNpcPool.js';
 
 /**
  * Halte Bus TransJakarta "Halte YARSI" (Median Island BRT + JPO Lengkap).
@@ -401,14 +402,9 @@ export function createHalteYarsi() {
   buildJpoStairTower(JPO_Z_NORTH); // Turun ke trotoar seberang Jl. Letjen Suprapto
 
   // =========================================================================
-  // 7. PENUMPANG MENUNGGU & MASUK BUS + ANIMASI PINTU KACA BRT
+  // 7. PENUMPANG HUMANOID REALISTIS (Male.glb) & ANIMASI PINTU KACA BRT
   // =========================================================================
   const passengers = [];
-  const shirtColors = [0x2563eb, 0x16a34a, 0xdc2626, 0xf59e0b, 0x7c3aed, 0x0f766e, 0xe11d48];
-  const skinMat = std(0xd4a373, { roughness: 0.7 });
-  const pantsMat = std(0x1e293b, { roughness: 0.85 });
-  const bagMat = std(0x111827, { roughness: 0.8 });
-
   const waitingSpots = [
     { x: -13.5, z: 0.4, side: 1 },
     { x: -9.5, z: -0.45, side: -1 },
@@ -419,26 +415,23 @@ export function createHalteYarsi() {
     { x: 8.8, z: 0.4, side: 1 },
   ];
 
-  waitingSpots.forEach((spot, i) => {
-    const p = new THREE.Group();
-    const shirt = std(shirtColors[i % shirtColors.length], { roughness: 0.75 });
-    box(0.36, 0.52, 0.2, shirt, 0, 1.05, 0, p);
-    add(new THREE.SphereGeometry(0.125, 10, 8), skinMat, 0, 1.47, 0, p);
-    box(0.13, 0.68, 0.14, pantsMat, -0.09, 0.42, 0, p);
-    box(0.13, 0.68, 0.14, pantsMat, 0.09, 0.42, 0, p);
-    box(0.24, 0.34, 0.12, bagMat, 0, 1.06, -0.15, p);
-
-    p.position.set(spot.x, 1.02, spot.z);
-    if (spot.side < 0) p.rotation.y = Math.PI;
-    H.add(p);
-    passengers.push({
-      mesh: p,
-      homeX: spot.x,
-      homeZ: spot.z,
-      side: spot.side,
-      phase: i * 1.1,
-    });
-  });
+  loadHumanoidNpcAssets()
+    .then((assets) => {
+      waitingSpots.forEach((spot, i) => {
+        const p = createSingleHumanoidNpc(assets, i);
+        p.position.set(spot.x, 1.02, spot.z);
+        if (spot.side < 0) p.rotation.y = Math.PI;
+        H.add(p);
+        passengers.push({
+          mesh: p,
+          homeX: spot.x,
+          homeZ: spot.z,
+          side: spot.side,
+          phase: i * 1.1,
+        });
+      });
+    })
+    .catch(() => {});
 
   let doorOpenAmount = 0;
 
@@ -453,13 +446,20 @@ export function createHalteYarsi() {
       d.doorR.position.x = d.closedXR + doorOpenAmount;
     }
 
-    const t = performance.now() * 0.003;
+    const t = performance.now() * 0.005;
     for (let i = 0; i < passengers.length; i++) {
       const p = passengers[i];
-      const targetZ = busStoppedAtHalte ? p.side * 1.42 : p.homeZ;
+      const targetZ = busStoppedAtHalte ? p.side * 1.38 : p.homeZ;
       p.mesh.position.z = THREE.MathUtils.lerp(p.mesh.position.z, targetZ, Math.min(1, dt * 2.0));
-      const moving = Math.abs(p.mesh.position.z - targetZ) > 0.05;
-      p.mesh.position.y = 1.02 + (moving ? Math.abs(Math.sin(t * 2.6 + p.phase)) * 0.06 : 0);
+      const moving = Math.abs(p.mesh.position.z - targetZ) > 0.04;
+      const swing = moving ? Math.sin(t + p.phase) * 0.36 : 0;
+      p.mesh.position.y = 1.02 + (moving ? Math.abs(Math.sin(t + p.phase)) * 0.035 : 0);
+      if (p.mesh.userData.legL) {
+        p.mesh.userData.legL.rotation.x = swing;
+        p.mesh.userData.legR.rotation.x = -swing;
+        p.mesh.userData.armL.rotation.x = -swing * 0.7;
+        p.mesh.userData.armR.rotation.x = swing * 0.7;
+      }
     }
   };
 

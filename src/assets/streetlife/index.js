@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { loadHumanoidNpcAssets, createSingleHumanoidNpc } from '../../world/humanoidNpcPool.js';
+
+let vendorOutfitCounter = 0;
 
 function makeVendorBannerTexture(title, subtitle, bgColor = '#1d4ed8', accent = '#facc15') {
   const c = document.createElement('canvas');
@@ -28,87 +31,36 @@ function makeVendorBannerTexture(title, subtitle, bgColor = '#1d4ed8', accent = 
 }
 
 /**
- * Pejalan kaki / mahasiswa memakai tas ransel (untuk inspeksi Katalog & NPC penjaga warung).
+ * Pejalan kaki / mahasiswa / penjaga warung PKL berbasis model humanoid realistis (Male.glb).
  */
 export function createPedestrianWithBag({
-  shirtColor = 0x65a30d, // Hijau jas almamater YARSI
-  pantsColor = 0x1e293b,
   bagColor = 0x1e3a8a,
-  skinColor = 0xd6a67d,
   hasBag = true,
+  outfitIdx = null,
 } = {}) {
   const g = new THREE.Group();
   g.name = 'life_pedestrian';
+  const chosenOutfit = outfitIdx !== null ? outfitIdx : vendorOutfitCounter++ % 4;
 
-  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85 });
-  const bagMat = new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.75 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.72 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.8 });
+  loadHumanoidNpcAssets()
+    .then((assets) => {
+      const npc = createSingleHumanoidNpc(assets, chosenOutfit);
+      g.add(npc);
 
-  // Kaki & sepatu
-  for (const s of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.74, 0.16), pantsMat);
-    leg.position.set(s * 0.11, 0.41, 0);
-    leg.castShadow = true;
-    g.add(leg);
+      if (hasBag) {
+        const bagMat = new THREE.MeshStandardMaterial({ color: bagColor, roughness: 0.75 });
+        const pocketMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+        const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.14), bagMat);
+        bagBody.position.set(0, 1.18, -0.175);
+        bagBody.castShadow = true;
+        g.add(bagBody);
 
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.24), darkMat);
-    shoe.position.set(s * 0.11, 0.045, 0.04);
-    g.add(shoe);
-  }
-
-  // Badan (kemeja / almamater)
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.24), shirtMat);
-  torso.position.set(0, 1.06, 0);
-  torso.castShadow = true;
-  g.add(torso);
-
-  // Lengan kiri & kanan
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.13), shirtMat);
-    arm.position.set(s * 0.28, 1.05, 0);
-    arm.castShadow = true;
-    g.add(arm);
-
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), skinMat);
-    hand.position.set(s * 0.28, 0.77, 0);
-    g.add(hand);
-  }
-
-  // Kepala & rambut
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), skinMat);
-  head.position.set(0, 1.5, 0);
-  head.castShadow = true;
-  g.add(head);
-
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    darkMat,
-  );
-  hair.position.set(0, 1.52, -0.01);
-  g.add(hair);
-
-  // Tas ransel 3D + saku depan + tali bahu
-  if (hasBag) {
-    const bagBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.18), bagMat);
-    bagBody.position.set(0, 1.09, -0.2);
-    bagBody.castShadow = true;
-    g.add(bagBody);
-
-    const pocket = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.18, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 }),
-    );
-    pocket.position.set(0, 0.99, -0.3);
-    g.add(pocket);
-
-    for (const s of [-1, 1]) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.42, 0.28), darkMat);
-      strap.position.set(s * 0.14, 1.12, -0.01);
-      g.add(strap);
-    }
-  }
+        const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.17, 0.05), pocketMat);
+        pocket.position.set(0, 1.1, -0.255);
+        g.add(pocket);
+      }
+    })
+    .catch(() => {});
 
   return g;
 }

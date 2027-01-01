@@ -1,22 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createGerobakStall, createTendaStall } from '../assets/streetlife/index.js';
+import { loadHumanoidNpcAssets } from './humanoidNpcPool.js';
 
 const CAMPUS_CENTER = { x: -135, z: 398 };
 const MAJOR_ROADS = new Set(['trunk', 'primary', 'secondary', 'tertiary']);
-
-const SHIRT_COLORS = [
-  0x65a30d, // Hijau jas almamater Universitas YARSI
-  0x84cc16, // Hijau muda almamater
-  0xf8fafc, // Kemeja putih
-  0x2563eb, // Biru kuliah
-  0xea580c, // Oranye kasual
-  0xdc2626, // Merah marun
-  0x0f766e, // Toska
-  0x475569, // Abu-abu
-  0x7c3aed, // Ungu
-  0xf59e0b, // Kuning mustard
-];
 
 const BAG_COLORS = [
   0x1e293b, // Hitam / navy gelap
@@ -27,8 +15,6 @@ const BAG_COLORS = [
   0x475569, // Abu kanvas
   0xd97706, // Ochre
 ];
-
-const PANTS_COLORS = [0x1e293b, 0x334155, 0x17191d, 0x3f3f46, 0x273549];
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -128,14 +114,13 @@ function sampleSidewalk(path, dist, dir, lateralJitter = 0) {
   const len = Math.hypot(dx, dz) || 1;
   const ux = dx / len;
   const uz = dz / len;
-  // rx, rz matches osmRoads.js walk(): right = (-uz, ux), so left sidewalk = -(half + 1.3) * right
   const rx = -uz;
   const rz = ux;
   const sideOffset = -(path.width / 2 + 1.55 + lateralJitter);
 
   return {
     x: cx + rx * sideOffset,
-    y: 0.16, // top of sidewalk slab (y=0.08, height=0.16)
+    y: 0.16,
     z: cz + rz * sideOffset,
     ux: dir > 0 ? ux : -ux,
     uz: dir > 0 ? uz : -uz,
@@ -146,7 +131,6 @@ function sampleSidewalk(path, dist, dir, lateralJitter = 0) {
 
 /**
  * Split a road's sidewalk into continuous sub-segments that are strictly FREE of any other road/Busway.
- * Guarantees pedestrians ONLY walk on genuine outer concrete sidewalks!
  */
 function extractSafeSidewalkPaths(rawPaths, covered) {
   const safe = [];
@@ -175,7 +159,6 @@ function extractSafeSidewalkPaths(rawPaths, covered) {
       run = [];
     };
 
-    // Sample every ~4m along path and check if outer sidewalk point is completely clear of all roads
     const step = 4;
     for (let d = 0; d <= path.totalLength; d += step) {
       const s = sampleSidewalk(path, d, 1, 0);
@@ -183,7 +166,6 @@ function extractSafeSidewalkPaths(rawPaths, covered) {
       if (onAnotherRoad) {
         flush();
       } else {
-        // Store the actual centerline point corresponding to this safe sidewalk spot
         const pts = path.points;
         const cd = path.cumDist;
         let seg = 0;
@@ -202,47 +184,18 @@ function extractSafeSidewalkPaths(rawPaths, covered) {
 }
 
 /**
- * Bake head + hair + torso into 1 geometry (tinted per-instance via shirt color).
- */
-function makePedestrianBodyGeo() {
-  const parts = [];
-  const torso = new THREE.BoxGeometry(0.4, 0.56, 0.24);
-  torso.translate(0, 1.06, 0);
-  parts.push(torso);
-
-  const head = new THREE.SphereGeometry(0.14, 10, 8);
-  head.translate(0, 1.49, 0);
-  parts.push(head);
-
-  const normalized = parts.map((g) => {
-    const ng = g.index ? g.toNonIndexed() : g;
-    if (ng.attributes.uv) ng.deleteAttribute('uv');
-    return ng;
-  });
-  const merged = mergeGeometries(normalized, false);
-  parts.forEach((p) => p.dispose());
-  return merged;
-}
-
-/**
- * 3D Backpack geometry (main pack + front pocket + top handle), tinted per-instance!
+ * 3D Student Backpack geometry fitted cleanly to Male.glb back (tinted per-instance!).
  */
 function makeBackpackGeo() {
   const parts = [];
-  const main = new THREE.BoxGeometry(0.32, 0.42, 0.18);
-  main.translate(0, 1.09, -0.2);
+  const main = new THREE.BoxGeometry(0.28, 0.38, 0.14);
+  main.translate(0, 1.18, -0.175);
   parts.push(main);
 
-  const pocket = new THREE.BoxGeometry(0.24, 0.18, 0.06);
-  pocket.translate(0, 0.99, -0.3);
+  const pocket = new THREE.BoxGeometry(0.22, 0.17, 0.05);
+  pocket.translate(0, 1.1, -0.255);
   parts.push(pocket);
 
-  for (const s of [-1, 1]) {
-    const strap = new THREE.BoxGeometry(0.045, 0.42, 0.27);
-    strap.translate(s * 0.14, 1.12, -0.02);
-    parts.push(strap);
-  }
-
   const normalized = parts.map((g) => {
     const ng = g.index ? g.toNonIndexed() : g;
     if (ng.attributes.uv) ng.deleteAttribute('uv');
@@ -254,33 +207,9 @@ function makeBackpackGeo() {
 }
 
 /**
- * Limb geometry whose pivot is at the hip/shoulder (y = 0) so rotation.x swings naturally!
- */
-function makeLimbGeo(w, h, d, withShoe = false) {
-  const parts = [];
-  const limb = new THREE.BoxGeometry(w, h, d);
-  limb.translate(0, -h / 2, 0);
-  parts.push(limb);
-
-  if (withShoe) {
-    const shoe = new THREE.BoxGeometry(w + 0.02, 0.09, d + 0.08);
-    shoe.translate(0, -h + 0.045, 0.04);
-    parts.push(shoe);
-  }
-
-  const normalized = parts.map((g) => {
-    const ng = g.index ? g.toNonIndexed() : g;
-    if (ng.attributes.uv) ng.deleteAttribute('uv');
-    return ng;
-  });
-  const merged = mergeGeometries(normalized, false);
-  parts.forEach((p) => p.dispose());
-  return merged;
-}
-
-/**
- * Build animated sidewalk pedestrians (with backpacks) AND roadside PKL street vendors:
- * - 140 walking pedestrians strictly on safe outer sidewalks (never in the road/median) = 6 InstancedMeshes
+ * Build animated sidewalk pedestrians (real anatomical Male.glb humanoids with backpacks!)
+ * AND roadside PKL street vendors:
+ * - 80 walking humanoid pedestrians across 4 Jakarta student/casual outfits on safe outer sidewalks
  * - 26 roadside PKL stalls (Gerobak Bakso/Mie Ayam/Siomay & Tenda Es Teh/Warkop)
  */
 export function buildOsmStreetLife(roadPolylines = []) {
@@ -290,7 +219,6 @@ export function buildOsmStreetLife(roadPolylines = []) {
   const rng = mulberry32(202799);
   const covered = buildRoadMask(roadPolylines);
 
-  // Pick major roads closest to Universitas YARSI first
   const paths = roadPolylines
     .filter((r) => MAJOR_ROADS.has(r.highway))
     .map(prepareSidewalkPath)
@@ -299,12 +227,10 @@ export function buildOsmStreetLife(roadPolylines = []) {
 
   const nearCampusPaths = paths.filter((p) => p.minCampusDist < 650);
   const activePaths = nearCampusPaths.length >= 4 ? nearCampusPaths : paths.slice(0, 12);
-
-  // Strictly extract road-free outer sidewalk spans so nobody walks on asphalt or median!
   const safeSidewalks = extractSafeSidewalkPaths(activePaths, covered);
 
-  // === 1. Animated Pedestrians with Backpacks (6 InstancedMeshes) ===
-  const PED_COUNT = Math.min(140, Math.max(48, safeSidewalks.length * 6));
+  // === 1. Animated Realistic Humanoid Pedestrians from Male.glb ===
+  const PED_COUNT = Math.min(80, Math.max(40, safeSidewalks.length * 4));
   const walkers = [];
 
   if (safeSidewalks.length > 0) {
@@ -314,59 +240,92 @@ export function buildOsmStreetLife(roadPolylines = []) {
         path,
         dist: rng() * path.totalLength,
         dir: i % 2 === 0 ? 1 : -1,
-        speed: 1.15 + rng() * 0.55, // natural walking speed (m/s)
-        jitter: (rng() - 0.5) * 0.45, // stay neatly inside the concrete sidewalk width
+        speed: 1.15 + rng() * 0.5,
+        jitter: (rng() - 0.5) * 0.45,
         phase: rng() * Math.PI * 2,
-        scale: 0.92 + rng() * 0.16,
-        shirtColor: SHIRT_COLORS[i % SHIRT_COLORS.length],
+        scale: 0.94 + rng() * 0.12,
+        outfitIdx: i % 4,
         bagColor: BAG_COLORS[(i * 3) % BAG_COLORS.length],
-        pantsColor: PANTS_COLORS[i % PANTS_COLORS.length],
       });
     }
   }
 
-  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.78 });
-  const bagMat = new THREE.MeshStandardMaterial({ roughness: 0.72 });
-  const limbMat = new THREE.MeshStandardMaterial({ roughness: 0.84 });
+  let outfitPools = [];
+  let hairMesh = null;
+  let bagMesh = null;
+  let pivots = null;
 
-  const bodyMesh = new THREE.InstancedMesh(makePedestrianBodyGeo(), bodyMat, Math.max(1, walkers.length));
-  const bagMesh = new THREE.InstancedMesh(makeBackpackGeo(), bagMat, Math.max(1, walkers.length));
-  const legLMesh = new THREE.InstancedMesh(makeLimbGeo(0.14, 0.74, 0.15, true), limbMat, Math.max(1, walkers.length));
-  const legRMesh = new THREE.InstancedMesh(makeLimbGeo(0.14, 0.74, 0.15, true), limbMat, Math.max(1, walkers.length));
-  const armLMesh = new THREE.InstancedMesh(makeLimbGeo(0.11, 0.5, 0.12, false), bodyMat, Math.max(1, walkers.length));
-  const armRMesh = new THREE.InstancedMesh(makeLimbGeo(0.11, 0.5, 0.12, false), bodyMat, Math.max(1, walkers.length));
+  // Load Male.glb once and create instanced humanoid pools for all 4 outfits
+  if (walkers.length > 0) {
+    loadHumanoidNpcAssets()
+      .then((assets) => {
+        pivots = assets.pivots;
+        const { geos, outfitMaterials, hairMat } = assets;
 
-  [bodyMesh, bagMesh, legLMesh, legRMesh, armLMesh, armRMesh].forEach((m, idx) => {
-    m.name = ['ped_bodies', 'ped_bags', 'ped_leg_l', 'ped_leg_r', 'ped_arm_l', 'ped_arm_r'][idx];
-    m.frustumCulled = false;
-    m.receiveShadow = true;
-    if (walkers.length > 0) group.add(m);
-  });
+        // Group walkers by outfit so each outfit uses 1 realistic textured MeshStandardMaterial
+        const groupsByOutfit = [[], [], [], []];
+        walkers.forEach((w, globalIdx) => {
+          w.globalIdx = globalIdx;
+          const bucket = groupsByOutfit[w.outfitIdx % 4];
+          w.localIdx = bucket.length;
+          bucket.push(w);
+        });
 
-  const c = new THREE.Color();
-  walkers.forEach((w, i) => {
-    bodyMesh.setColorAt(i, c.setHex(w.shirtColor));
-    bagMesh.setColorAt(i, c.setHex(w.bagColor));
-    legLMesh.setColorAt(i, c.setHex(w.pantsColor));
-    legRMesh.setColorAt(i, c.setHex(w.pantsColor));
-    armLMesh.setColorAt(i, c.setHex(w.shirtColor));
-    armRMesh.setColorAt(i, c.setHex(w.shirtColor));
-  });
-  [bodyMesh, bagMesh, legLMesh, legRMesh, armLMesh, armRMesh].forEach((m) => {
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  });
+        outfitPools = groupsByOutfit
+          .map((bucket, idx) => {
+            if (bucket.length === 0) return null;
+            const mat = outfitMaterials[idx];
+            const makeInst = (geo, suffix) => {
+              const m = new THREE.InstancedMesh(geo, mat, bucket.length);
+              m.name = `npc_o${idx}_${suffix}`;
+              m.frustumCulled = false;
+              m.receiveShadow = true;
+              group.add(m);
+              return m;
+            };
+            return {
+              bucket,
+              torso: makeInst(geos.torso, 'torso'),
+              armL: makeInst(geos.armL, 'armL'),
+              armR: makeInst(geos.armR, 'armR'),
+              legL: makeInst(geos.legL, 'legL'),
+              legR: makeInst(geos.legR, 'legR'),
+            };
+          })
+          .filter(Boolean);
 
-  // Reusable math objects for zero-GC animation loop
+        // Shared hair & backpacks across all walkers (only 2 draw calls!)
+        if (geos.hair) {
+          hairMesh = new THREE.InstancedMesh(geos.hair, hairMat, walkers.length);
+          hairMesh.name = 'npc_ped_hair';
+          hairMesh.frustumCulled = false;
+          group.add(hairMesh);
+        }
+
+        const bagMat = new THREE.MeshStandardMaterial({ roughness: 0.74 });
+        bagMesh = new THREE.InstancedMesh(makeBackpackGeo(), bagMat, walkers.length);
+        bagMesh.name = 'npc_ped_bags';
+        bagMesh.frustumCulled = false;
+        const c = new THREE.Color();
+        walkers.forEach((w, i) => bagMesh.setColorAt(i, c.setHex(w.bagColor)));
+        if (bagMesh.instanceColor) bagMesh.instanceColor.needsUpdate = true;
+        group.add(bagMesh);
+
+        updateWalkers(0.016);
+      })
+      .catch(() => {});
+  }
+
   const rootObj = new THREE.Object3D();
   const partObj = new THREE.Object3D();
   const tmpMat = new THREE.Matrix4();
 
   function updateWalkers(dt) {
-    if (walkers.length === 0) return;
+    if (walkers.length === 0 || outfitPools.length === 0 || !pivots) return;
+
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
       w.dist += w.dir * w.speed * dt;
-      // Ping-pong cleanly along the safe sidewalk stretch instead of teleporting across intersections
       if (w.dist >= w.path.totalLength) {
         w.dist = w.path.totalLength;
         w.dir = -1;
@@ -374,63 +333,68 @@ export function buildOsmStreetLife(roadPolylines = []) {
         w.dist = 0;
         w.dir = 1;
       }
-      w.phase += dt * w.speed * 5.2;
-
-      const pose = sampleSidewalk(w.path, w.dist, w.dir, w.jitter);
-      const onRoad = covered(pose.x, pose.z, w.path.id, 1.35);
-      const effScale = onRoad ? 0 : w.scale;
-      const yaw = Math.atan2(pose.ux, pose.uz);
-      const swing = Math.sin(w.phase) * 0.48;
-      const bob = Math.abs(Math.sin(w.phase)) * 0.04;
-
-      rootObj.position.set(pose.x, pose.y + bob, pose.z);
-      rootObj.rotation.set(0, yaw, 0);
-      rootObj.scale.setScalar(effScale);
-      rootObj.updateMatrix();
-
-      bodyMesh.setMatrixAt(i, rootObj.matrix);
-      bagMesh.setMatrixAt(i, rootObj.matrix);
-
-      // Left leg (hip at x = -0.11, y = 0.76)
-      partObj.position.set(-0.11, 0.76, 0);
-      partObj.rotation.set(swing, 0, 0);
-      partObj.scale.setScalar(1);
-      partObj.updateMatrix();
-      tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
-      legLMesh.setMatrixAt(i, tmpMat);
-
-      // Right leg
-      partObj.position.set(0.11, 0.76, 0);
-      partObj.rotation.set(-swing, 0, 0);
-      partObj.updateMatrix();
-      tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
-      legRMesh.setMatrixAt(i, tmpMat);
-
-      // Left arm (shoulder at x = -0.27, y = 1.28)
-      partObj.position.set(-0.27, 1.28, 0);
-      partObj.rotation.set(-swing * 0.75, 0, 0);
-      partObj.updateMatrix();
-      tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
-      armLMesh.setMatrixAt(i, tmpMat);
-
-      // Right arm
-      partObj.position.set(0.27, 1.28, 0);
-      partObj.rotation.set(swing * 0.75, 0, 0);
-      partObj.updateMatrix();
-      tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
-      armRMesh.setMatrixAt(i, tmpMat);
+      w.phase += dt * w.speed * 4.4;
     }
 
-    bodyMesh.instanceMatrix.needsUpdate = true;
-    bagMesh.instanceMatrix.needsUpdate = true;
-    legLMesh.instanceMatrix.needsUpdate = true;
-    legRMesh.instanceMatrix.needsUpdate = true;
-    armLMesh.instanceMatrix.needsUpdate = true;
-    armRMesh.instanceMatrix.needsUpdate = true;
-  }
+    for (const pool of outfitPools) {
+      for (let k = 0; k < pool.bucket.length; k++) {
+        const w = pool.bucket[k];
+        const pose = sampleSidewalk(w.path, w.dist, w.dir, w.jitter);
+        const onRoad = covered(pose.x, pose.z, w.path.id, 1.35);
+        const effScale = onRoad ? 0 : w.scale;
+        const yaw = Math.atan2(pose.ux, pose.uz);
+        const swing = Math.sin(w.phase) * 0.42;
+        const bob = Math.abs(Math.sin(w.phase)) * 0.032;
 
-  // Initial pose placement
-  updateWalkers(0.016);
+        rootObj.position.set(pose.x, pose.y + bob, pose.z);
+        rootObj.rotation.set(0, yaw, 0);
+        rootObj.scale.setScalar(effScale);
+        rootObj.updateMatrix();
+
+        pool.torso.setMatrixAt(k, rootObj.matrix);
+        if (hairMesh) hairMesh.setMatrixAt(w.globalIdx, rootObj.matrix);
+        if (bagMesh) bagMesh.setMatrixAt(w.globalIdx, rootObj.matrix);
+
+        // Left leg swing around real Male.glb hip pivot
+        partObj.position.copy(pivots.legL);
+        partObj.rotation.set(swing, 0, 0);
+        partObj.scale.setScalar(1);
+        partObj.updateMatrix();
+        tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
+        pool.legL.setMatrixAt(k, tmpMat);
+
+        // Right leg swing
+        partObj.position.copy(pivots.legR);
+        partObj.rotation.set(-swing, 0, 0);
+        partObj.updateMatrix();
+        tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
+        pool.legR.setMatrixAt(k, tmpMat);
+
+        // Left arm swing around real Male.glb shoulder pivot (opposite to left leg)
+        partObj.position.copy(pivots.armL);
+        partObj.rotation.set(-swing * 0.72, 0, 0);
+        partObj.updateMatrix();
+        tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
+        pool.armL.setMatrixAt(k, tmpMat);
+
+        // Right arm swing
+        partObj.position.copy(pivots.armR);
+        partObj.rotation.set(swing * 0.72, 0, 0);
+        partObj.updateMatrix();
+        tmpMat.multiplyMatrices(rootObj.matrix, partObj.matrix);
+        pool.armR.setMatrixAt(k, tmpMat);
+      }
+
+      pool.torso.instanceMatrix.needsUpdate = true;
+      pool.armL.instanceMatrix.needsUpdate = true;
+      pool.armR.instanceMatrix.needsUpdate = true;
+      pool.legL.instanceMatrix.needsUpdate = true;
+      pool.legR.instanceMatrix.needsUpdate = true;
+    }
+
+    if (hairMesh) hairMesh.instanceMatrix.needsUpdate = true;
+    if (bagMesh) bagMesh.instanceMatrix.needsUpdate = true;
+  }
 
   // === 2. Roadside Street Vendors / PKL (Gerobak & Tenda) ===
   const STALL_PRESETS = [
