@@ -18,6 +18,7 @@ import { buildOsmBuildings } from './world/osmBuildings.js';
 import { buildOsmTraffic } from './world/osmTraffic.js';
 import { buildOsmStreetLife } from './world/osmStreetLife.js';
 import { createPlayerMotorController, KOSAN_LOCATION } from './world/playerMotor.js';
+import { createOjolService, OJOL_DESTINATIONS } from './world/ojolService.js';
 import { createMinimap } from './ui/minimap.js';
 import { createSoundEngine } from './audio/soundEngine.js';
 import './styles.css';
@@ -238,9 +239,13 @@ networkGroup.add(halteYarsi);
 // Procedural Web Audio engine (motor RPM, klakson, langkah jalan/lari)
 const soundEngine = createSoundEngine();
 
-// Playable on-foot + motorbike controller + real-time GPS minimap
+// Playable on-foot + motorbike + TransJakarta + Ojol controller + real-time GPS minimap
 const playerMotor = createPlayerMotorController(renderer.domElement, soundEngine);
 networkGroup.add(playerMotor.group);
+const ojolService = createOjolService(soundEngine);
+networkGroup.add(ojolService.group);
+playerMotor.setTransportProviders({ ojolService });
+
 const minimap = createMinimap(document.getElementById('minimap-canvas'));
 let getTrafficPositions = () => [];
 
@@ -255,6 +260,7 @@ loadYarsiGeoJson()
     networkGroup.userData.roadPolylines = osmRoads.roadPolylines;
     networkGroup.userData.osmStats = osmRoads.stats;
     minimap.setRoads(osmRoads.roadPolylines);
+    ojolService.setRoads(osmRoads.roadPolylines);
 
     const osmBuildings = buildOsmBuildings(geoJson);
     networkGroup.add(osmBuildings.group);
@@ -266,6 +272,11 @@ loadYarsiGeoJson()
     networkGroup.add(osmTraffic.group);
     networkGroup.userData.trafficStats = osmTraffic.stats;
     getTrafficPositions = osmTraffic.getPositions;
+    playerMotor.setTransportProviders({
+      getNearestBoardableBus: osmTraffic.getNearestBoardableBus,
+      getBusByIndex: osmTraffic.getBusByIndex,
+      ojolService,
+    });
 
     const osmStreetLife = buildOsmStreetLife(osmRoads.roadPolylines);
     networkGroup.add(osmStreetLife.group);
@@ -543,6 +554,61 @@ interactPrompt.addEventListener('click', () => {
   interactPrompt.blur();
 });
 
+// Ojol destination menu & live transit banner
+const btnOjol = document.getElementById('btn-ojol');
+const ojolMenu = document.getElementById('ojol-menu');
+const btnCloseOjol = document.getElementById('btn-close-ojol');
+const ojolDestList = document.getElementById('ojol-dest-list');
+const transitBanner = document.getElementById('transit-banner');
+const transitDot = document.getElementById('transit-dot');
+const transitText = document.getElementById('transit-text');
+const btnCancelOjol = document.getElementById('btn-cancel-ojol');
+
+let ojolMenuOpen = false;
+function setOjolMenuOpen(open) {
+  ojolMenuOpen = Boolean(open);
+  if (ojolMenu) ojolMenu.classList.toggle('hidden', !ojolMenuOpen);
+}
+
+if (ojolDestList) {
+  for (const dest of OJOL_DESTINATIONS) {
+    const btn = document.createElement('button');
+    btn.className = 'ojol-dest-btn';
+    btn.innerHTML = `<strong>${dest.label}</strong><span>${dest.sub}</span>`;
+    btn.addEventListener('click', () => {
+      soundEngine.unlock();
+      if (playerMotor.state.transportMode === 'foot') {
+        ojolService.summon(playerMotor.state.x, playerMotor.state.z, playerMotor.state.heading, dest);
+      }
+      setOjolMenuOpen(false);
+      btn.blur();
+    });
+    ojolDestList.appendChild(btn);
+  }
+}
+
+if (btnOjol) {
+  btnOjol.addEventListener('click', () => {
+    soundEngine.unlock();
+    if (playerMotor.state.transportMode === 'foot') {
+      setOjolMenuOpen(!ojolMenuOpen);
+    }
+    btnOjol.blur();
+  });
+}
+if (btnCloseOjol) {
+  btnCloseOjol.addEventListener('click', () => {
+    setOjolMenuOpen(false);
+    btnCloseOjol.blur();
+  });
+}
+if (btnCancelOjol) {
+  btnCancelOjol.addEventListener('click', () => {
+    ojolService.cancel();
+    btnCancelOjol.blur();
+  });
+}
+
 // Wide overview map overlay toggled via [M] key or clicking minimap
 const bigmapOverlay = document.getElementById('bigmap-overlay');
 const bigmapCanvas = document.getElementById('bigmap-canvas');
@@ -565,6 +631,7 @@ function setBigmapOpen(open) {
   bigmapOpen = Boolean(open);
   bigmapOverlay.classList.toggle('hidden', !bigmapOpen);
   if (bigmapOpen) {
+    setOjolMenuOpen(false);
     minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions(), { zoom: bigmapZoom });
   }
 }
@@ -600,13 +667,20 @@ bigmapOverlay.addEventListener('click', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (e.code === 'KeyM' || (e.key || '').toLowerCase() === 'm') {
+  const k = (e.key || '').toLowerCase();
+  if (e.code === 'KeyM' || k === 'm') {
     if (networkGroup.visible) {
       e.preventDefault();
       setBigmapOpen(!bigmapOpen);
     }
-  } else if (e.code === 'Escape' && bigmapOpen) {
-    setBigmapOpen(false);
+  } else if (e.code === 'KeyG' || k === 'g') {
+    if (networkGroup.visible && currentMode === 'ride' && playerMotor.state.transportMode === 'foot') {
+      e.preventDefault();
+      setOjolMenuOpen(!ojolMenuOpen);
+    }
+  } else if (e.code === 'Escape') {
+    if (bigmapOpen) setBigmapOpen(false);
+    if (ojolMenuOpen) setOjolMenuOpen(false);
   }
 });
 
@@ -623,6 +697,7 @@ window.addEventListener('resize', () => {
 // Render loop
 const clock = new THREE.Clock();
 let audioTimer = 0;
+let lastLegendKey = '';
 
 function animate() {
   requestAnimationFrame(animate);
@@ -630,6 +705,14 @@ function animate() {
 
   if (trafficRunning && networkGroup.visible && networkGroup.userData.updateTraffic) {
     networkGroup.userData.updateTraffic(dt);
+  }
+
+  if (networkGroup.visible) {
+    ojolService.update(dt, {
+      onTripComplete: () => {
+        playerMotor.dismountOjol({ depart: false });
+      },
+    });
   }
 
   const isRiding = currentMode === 'ride';
@@ -642,34 +725,115 @@ function animate() {
   // Keep sky dome centered around camera
   skyDome.position.copy(camera.position);
 
-  // Update speedometer, interaction prompt & 60 FPS GPS minimap
+  // Update speedometer, interaction prompt, transit banner & 60 FPS GPS minimap
   if (networkGroup.visible) {
     const speedKmh = playerMotor.getSpeedKmh();
     speedValueEl.textContent = speedKmh;
     speedModeLabelEl.textContent = playerMotor.getSpeedModeLabel();
 
+    const tMode = playerMotor.state.transportMode;
+    const oPhase = ojolService.state.phase;
+
+    if (tMode !== 'foot' && ojolMenuOpen) {
+      setOjolMenuOpen(false);
+    }
+
     if (isRiding) {
-      if (playerMotor.state.isMounted) {
+      if (btnOjol) {
+        btnOjol.classList.toggle('hidden', tMode !== 'foot');
+      }
+
+      let legendKey = tMode;
+      if (tMode === 'bus') {
+        interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Bus TransJakarta';
+        interactPrompt.classList.remove('hidden');
+        btnHorn.classList.add('hidden');
+        legendKey = 'bus';
+      } else if (tMode === 'ojol') {
+        interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Ojol';
+        interactPrompt.classList.remove('hidden');
+        btnHorn.classList.add('hidden');
+        legendKey = 'ojol';
+      } else if (tMode === 'bike') {
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Motor';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.remove('hidden');
-        legendRide.innerHTML =
-          '<span><strong>WASD</strong> Kendarai</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>H</strong> Klakson</span><span><strong>Spasi</strong> Rem</span>';
+        legendKey = 'bike';
+      } else if (playerMotor.state.nearOjol) {
+        interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Ojol';
+        interactPrompt.classList.remove('hidden');
+        btnHorn.classList.add('hidden');
+        legendKey = 'foot_prompt';
+      } else if (playerMotor.state.nearBus) {
+        interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Bus TransJakarta';
+        interactPrompt.classList.remove('hidden');
+        btnHorn.classList.add('hidden');
+        legendKey = 'foot_prompt';
       } else if (playerMotor.state.nearBike) {
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Motor';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
-        legendRide.innerHTML =
-          '<span><strong>WASD</strong> Jalan</span><span><strong>Shift</strong> Lari</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>E</strong> Naik Motor</span>';
+        legendKey = 'foot_prompt';
       } else {
         interactPrompt.classList.add('hidden');
         btnHorn.classList.add('hidden');
-        legendRide.innerHTML =
-          '<span><strong>WASD</strong> Jalan</span><span><strong>Shift</strong> Lari</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span>';
+        legendKey = 'foot';
+      }
+
+      if (legendKey !== lastLegendKey) {
+        lastLegendKey = legendKey;
+        if (legendKey === 'bike') {
+          legendRide.innerHTML =
+            '<span><strong>WASD</strong> Kendarai</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>H</strong> Klakson</span><span><strong>Spasi</strong> Rem</span>';
+        } else if (legendKey === 'bus') {
+          legendRide.innerHTML =
+            '<span><strong>Mouse</strong> Lihat Sekitar</span><span><strong>C</strong> POV Dalam/Luar</span><span><strong>M</strong> Peta</span><span><strong>E</strong> Turun Bus</span>';
+        } else if (legendKey === 'ojol') {
+          legendRide.innerHTML =
+            '<span><strong>Mouse</strong> Kamera</span><span><strong>C</strong> POV</span><span><strong>M</strong> Peta</span><span><strong>E</strong> Turun Ojol</span>';
+        } else {
+          legendRide.innerHTML =
+            '<span><strong>WASD</strong> Jalan</span><span><strong>Shift</strong> Lari</span><span><strong>G</strong> Panggil Ojol</span><span><strong>M</strong> Peta</span>';
+        }
+      }
+
+      // Live transit banner for TransJakarta Bus & Ojol
+      if (transitBanner) {
+        if (tMode === 'bus') {
+          const povTxt = playerMotor.state.camModeIdx === 1 ? 'POV Jendela' : 'POV Luar';
+          transitBanner.classList.remove('hidden');
+          transitDot.classList.add('bus');
+          transitText.textContent = `Bus TransJakarta · Koridor 2 (${povTxt} · tekan C)`;
+          btnCancelOjol.classList.add('hidden');
+        } else if (tMode === 'ojol' && ojolService.state.destination) {
+          const rem = Math.max(0, Math.round(ojolService.state.remainingDist));
+          transitBanner.classList.remove('hidden');
+          transitDot.classList.remove('bus');
+          transitText.textContent = `Ojol menuju ${ojolService.state.destination.label} · ${rem} m`;
+          btnCancelOjol.classList.add('hidden');
+        } else if (oPhase === 'approaching') {
+          const d = Math.round(
+            Math.hypot(ojolService.state.x - playerMotor.state.x, ojolService.state.z - playerMotor.state.z),
+          );
+          transitBanner.classList.remove('hidden');
+          transitDot.classList.remove('bus');
+          transitText.textContent = `Driver Ojol menuju lokasimu · ${d} m`;
+          btnCancelOjol.classList.remove('hidden');
+        } else if (oPhase === 'waiting') {
+          transitBanner.classList.remove('hidden');
+          transitDot.classList.remove('bus');
+          transitText.textContent = `Ojol sudah tiba! Tekan E untuk naik ke ${ojolService.state.destination?.label || 'tujuan'}`;
+          btnCancelOjol.classList.remove('hidden');
+        } else {
+          transitBanner.classList.add('hidden');
+        }
       }
     } else {
       interactPrompt.classList.add('hidden');
       btnHorn.classList.add('hidden');
+      if (btnOjol) btnOjol.classList.add('hidden');
+      if (transitBanner) transitBanner.classList.add('hidden');
+      setOjolMenuOpen(false);
     }
 
     // 60 FPS lag-free minimap & expanded map rendering (single offscreen drawImage blit!)
@@ -679,11 +843,16 @@ function animate() {
       minimap.drawExpanded(bigmapCanvas, playerMotor.state, trafficPos, { zoom: bigmapZoom });
       if (bigmapDistEl) bigmapDistEl.textContent = `YARSI: ${minimap.getDistanceToYarsi(playerMotor.state)} m`;
       if (bigmapStatusEl) {
-        bigmapStatusEl.textContent = playerMotor.state.isMounted
-          ? `Motor · ${speedKmh} km/j`
-          : playerMotor.state.isSprinting
-            ? 'Lari'
-            : 'Jalan Kaki';
+        bigmapStatusEl.textContent =
+          tMode === 'bus'
+            ? `Bus TransJakarta · ${speedKmh} km/j`
+            : tMode === 'ojol'
+              ? `Ojol · ${speedKmh} km/j`
+              : tMode === 'bike'
+                ? `Motor · ${speedKmh} km/j`
+                : playerMotor.state.isSprinting
+                  ? 'Lari'
+                  : 'Jalan Kaki';
       }
     }
 
@@ -697,6 +866,9 @@ function animate() {
   } else {
     interactPrompt.classList.add('hidden');
     btnHorn.classList.add('hidden');
+    if (btnOjol) btnOjol.classList.add('hidden');
+    if (transitBanner) transitBanner.classList.add('hidden');
+    setOjolMenuOpen(false);
     soundEngine.updateTrafficSound(0, 0, null, false);
     if (bigmapOpen) setBigmapOpen(false);
   }

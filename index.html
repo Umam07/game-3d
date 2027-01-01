@@ -49,6 +49,25 @@
       </div>
     </section>
 
+    <!-- Floating Transit Status Pill (Ojol / Bus TransJakarta) -->
+    <div id="transit-banner" class="transit-banner hidden" role="status">
+      <span id="transit-dot" class="transit-dot"></span>
+      <span id="transit-text">Bus TransJakarta · Koridor 2</span>
+      <button id="btn-cancel-ojol" class="transit-cancel hidden" title="Batalkan Ojol">Batal</button>
+    </div>
+
+    <!-- Floating Ojol Destination Picker (toggled with [G]) -->
+    <div id="ojol-menu" class="ojol-menu hidden" role="dialog" aria-label="Pesan Ojol">
+      <div class="ojol-menu-header">
+        <div>
+          <h3>Pesan Ojol</h3>
+          <p>Pilih tujuan antar di sekitar YARSI</p>
+        </div>
+        <button id="btn-close-ojol" class="btn-icon" title="Tutup">×</button>
+      </div>
+      <div id="ojol-dest-list" class="ojol-dest-list"></div>
+    </div>
+
     <!-- Floating Mount / Dismount Interaction Prompt -->
     <button id="interact-prompt" class="interact-prompt hidden">
       Tekan <kbd>E</kbd> untuk Naik Motor
@@ -69,8 +88,11 @@
           <button id="btn-speed-mode" class="speed-chip" title="Ganti mode kecepatan (V)">
             <span id="speed-mode-label">Jalan Kaki</span> <kbd>V</kbd>
           </button>
-          <button id="btn-pov" class="speed-chip" title="Ganti jarak kamera (C)">
+          <button id="btn-pov" class="speed-chip" title="Ganti sudut kamera (C)">
             POV <kbd>C</kbd>
+          </button>
+          <button id="btn-ojol" class="speed-chip speed-chip-ojol" title="Panggil Ojol (G)">
+            Ojol <kbd>G</kbd>
           </button>
           <button id="btn-horn" class="speed-chip hidden" title="Bunyikan klakson motor (H)">
             Klakson <kbd>H</kbd>

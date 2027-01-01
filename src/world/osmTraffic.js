@@ -778,11 +778,42 @@ export function buildOsmTraffic(roadPolylines = [], { busStops = [] } = {}) {
     updateShadows();
   }
 
+  function getNearestBoardableBus(x, z, maxDist = 11.5) {
+    let best = null;
+    let bestDist = maxDist;
+    for (let i = 0; i < busSpecs.length; i++) {
+      const b = busSpecs[i];
+      if (b.x === undefined || b.z === undefined) continue;
+      const d = Math.hypot(b.x - x, b.z - z);
+      const spd = b.currentSpeed ?? b.speed ?? 0;
+      const stopped = (b.dwellTimer ?? 0) > 0 || spd < 2.2;
+      // Allow boarding within 11.5m when stopped/slow at halte, or 6.5m if right beside it
+      const limit = stopped ? maxDist : 6.5;
+      if (d < limit && d < bestDist) {
+        bestDist = d;
+        best = {
+          index: i,
+          bus: b,
+          dist: d,
+          isStopped: stopped,
+          routeName: 'Koridor 2 · Pulogadung – Monas',
+        };
+      }
+    }
+    return best;
+  }
+
+  function getBusByIndex(index) {
+    return busSpecs[index] || null;
+  }
+
   return {
     group,
     update,
     getPositions: () => allSpecs,
     isBusStoppedAtHalte: () => anyBusStoppedAtHalte,
+    getNearestBoardableBus,
+    getBusByIndex,
     stats: {
       totalVehicles: allSpecs.length,
       busCount: busSpecs.length,

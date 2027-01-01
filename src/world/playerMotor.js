@@ -89,7 +89,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
   const BIKE_SPAWN = { x: -178.0, y: 0.12, z: 514.2, heading: KOSAN_LOCATION.rotY + 0.35 };
 
   const state = {
-    isMounted: false, // Starts ON FOOT at Kosan!
+    transportMode: 'foot', // 'foot' | 'bike' | 'bus' | 'ojol'
+    isMounted: false, // true when riding player's own motorbike
     x: PLAYER_SPAWN.x,
     y: PLAYER_SPAWN.y,
     z: PLAYER_SPAWN.z,
@@ -105,12 +106,25 @@ export function createPlayerMotorController(domElement, soundEngine) {
     steerAngle: 0,
     wheelSpin: 0,
     nearBike: false,
+    nearBus: null,
+    boardedBusIdx: -1,
+    nearOjol: false,
     speedModeIdx: 1,
     camModeIdx: 0,
     camYawOffset: 0,
     camPitch: 0.25,
     camDistOffset: 0,
   };
+
+  let providers = {
+    getNearestBoardableBus: null,
+    getBusByIndex: null,
+    ojolService: null,
+  };
+
+  function setTransportProviders(p) {
+    providers = { ...providers, ...p };
+  }
 
   const SPEED_MODES = [
     { label: 'Santai', maxSpeed: 10.5, accel: 11 },
@@ -148,6 +162,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
 
   function attachCharacterToBike() {
     bikeMesh.add(playerChar.root);
+    playerChar.root.visible = true;
     playerChar.root.position.set(0, 0, -0.22);
     playerChar.root.rotation.set(0, 0, 0);
     playerChar.setHelmetVisible(true);
@@ -156,6 +171,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
 
   function detachCharacterToWorld() {
     group.add(playerChar.root);
+    playerChar.root.visible = true;
     playerChar.root.position.set(state.x, state.y, state.z);
     playerChar.root.rotation.set(0, state.heading, 0);
     playerChar.setHelmetVisible(false);
@@ -165,10 +181,78 @@ export function createPlayerMotorController(domElement, soundEngine) {
     bikeRig.steerPivot.rotation.y = 0;
   }
 
+  function boardOjol() {
+    const ojol = providers.ojolService;
+    if (!ojol || ojol.state.phase !== 'waiting') return false;
+    state.transportMode = 'ojol';
+    state.isMounted = false;
+    state.speed = 0;
+    state.x = ojol.state.x;
+    state.z = ojol.state.z;
+    state.heading = ojol.state.heading;
+    state.camYawOffset = 0;
+    ojol.passengerSeat.add(playerChar.root);
+    playerChar.root.visible = true;
+    playerChar.root.position.set(0, 0, 0);
+    playerChar.root.rotation.set(0, 0, 0);
+    playerChar.setHelmetVisible(true);
+    playerChar.setHandsGripping(false);
+    playerChar.setLocomotion({ mode: 'sit', speed: 0 });
+    ojol.startRide();
+    if (soundEngine) soundEngine.playIgnition();
+    return true;
+  }
+
+  function dismountOjol({ depart = true } = {}) {
+    if (state.transportMode !== 'ojol') return;
+    const ojol = providers.ojolService;
+    const h = ojol ? ojol.state.heading : state.heading;
+    const ox = ojol ? ojol.state.x : state.x;
+    const oz = ojol ? ojol.state.z : state.z;
+    state.transportMode = 'foot';
+    state.isMounted = false;
+    state.speed = 0;
+    const leftX = Math.cos(h);
+    const leftZ = -Math.sin(h);
+    state.x = ox + leftX * 1.45;
+    state.y = 0.12;
+    state.z = oz + leftZ * 1.45;
+    state.heading = h;
+    detachCharacterToWorld();
+    if (depart && ojol && ojol.state.phase === 'riding') {
+      ojol.finishAndDepart();
+    }
+  }
+
+  function dismountBus() {
+    if (state.transportMode !== 'bus') return;
+    const h = state.heading;
+    // Step out on the door/halte side (-X in bus local space = right/halte side or left side)
+    const sideX = -Math.cos(h);
+    const sideZ = Math.sin(h);
+    state.x = state.x + sideX * 2.6;
+    state.y = 0.12;
+    state.z = state.z + sideZ * 2.6;
+    state.speed = 0;
+    state.transportMode = 'foot';
+    state.isMounted = false;
+    state.boardedBusIdx = -1;
+    detachCharacterToWorld();
+  }
+
   function toggleMount() {
     if (soundEngine) soundEngine.unlock();
-    if (state.isMounted) {
+    if (state.transportMode === 'bus') {
+      dismountBus();
+      return;
+    }
+    if (state.transportMode === 'ojol') {
+      dismountOjol({ depart: true });
+      return;
+    }
+    if (state.transportMode === 'bike') {
       // Dismount right beside the parked bike (left side)
+      state.transportMode = 'foot';
       state.isMounted = false;
       state.speed = 0;
       state.lean = 0;
@@ -183,8 +267,21 @@ export function createPlayerMotorController(domElement, soundEngine) {
       state.z = state.bikeZ + leftZ * 1.35;
       state.heading = state.bikeHeading;
       detachCharacterToWorld();
+    } else if (state.nearOjol) {
+      boardOjol();
+    } else if (state.nearBus) {
+      // Board TransJakarta Bus!
+      state.transportMode = 'bus';
+      state.isMounted = false;
+      state.boardedBusIdx = state.nearBus.index;
+      state.camYawOffset = 0;
+      state.camPitch = 0.24;
+      state.camDistOffset = 0;
+      playerChar.root.visible = false;
+      if (soundEngine) soundEngine.setHorn(false);
     } else if (state.nearBike) {
       // Mount the parked motorbike!
+      state.transportMode = 'bike';
       state.isMounted = true;
       state.speed = 0;
       state.x = state.bikeX;
@@ -312,7 +409,12 @@ export function createPlayerMotorController(domElement, soundEngine) {
 
   function resetPosition() {
     clearAllKeys();
+    state.transportMode = 'foot';
     state.isMounted = false;
+    state.boardedBusIdx = -1;
+    state.nearBus = null;
+    state.nearOjol = false;
+    if (providers.ojolService) providers.ojolService.cancel();
     state.x = PLAYER_SPAWN.x;
     state.y = PLAYER_SPAWN.y;
     state.z = PLAYER_SPAWN.z;
@@ -455,7 +557,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
           state.camPitch = THREE.MathUtils.lerp(state.camPitch, 0.26, Math.min(1, dt * 2.0));
         }
       }
-    } else {
+    } else if (state.transportMode === 'foot') {
       // === ON-FOOT WALKING / SPRINTING MODE ===
       if (soundEngine) {
         soundEngine.updateEngine({ isMounted: false, speed: 0, isPlayMode: true });
@@ -526,32 +628,128 @@ export function createPlayerMotorController(domElement, soundEngine) {
       const pulse = 1 + Math.sin(performance.now() * 0.004) * 0.08;
       markerRing.scale.setScalar(pulse);
 
-      // Check proximity to parked motorbike (within 3.8m -> can mount!)
+      // Check proximity to parked motorbike, boardable TransJakarta bus, and waiting Ojol
       state.nearBike = Math.hypot(state.x - state.bikeX, state.z - state.bikeZ) < 3.8;
+      state.nearBus = providers.getNearestBoardableBus
+        ? providers.getNearestBoardableBus(state.x, state.z)
+        : null;
+      const ojol = providers.ojolService;
+      state.nearOjol = Boolean(
+        ojol &&
+          ojol.state.phase === 'waiting' &&
+          Math.hypot(state.x - ojol.state.x, state.z - ojol.state.z) < 6.5,
+      );
     }
 
-    // Spherical chase camera orbit around player (works identically on foot & on bike!)
-    const camCfg = CAM_MODES[state.camModeIdx];
-    const baseDist = state.isMounted ? camCfg.dist : camCfg.dist * 0.85;
-    const dist = THREE.MathUtils.clamp(
-      baseDist + state.camDistOffset + (state.isMounted ? Math.abs(state.speed) * 0.04 : 0),
-      2.4,
-      15.5,
-    );
-    const orbitYaw = state.heading + state.camYawOffset;
-    const horizDist = Math.cos(state.camPitch) * dist;
-    const vertHeight = Math.sin(state.camPitch) * dist + 1.05;
+    // Override position/pose if riding TransJakarta Bus or Ojol pillion!
+    if (state.transportMode === 'bus') {
+      const bus = providers.getBusByIndex ? providers.getBusByIndex(state.boardedBusIdx) : null;
+      if (!bus) {
+        dismountBus();
+      } else {
+        state.x = bus.x;
+        state.y = bus.y ?? 0.08;
+        state.z = bus.z;
+        state.heading = Math.atan2(bus.ux || 0, bus.uz || 1);
+        state.speed = bus.currentSpeed ?? bus.speed ?? 0;
+        state.nearBike = false;
+        state.nearBus = null;
+        state.nearOjol = false;
+        if (soundEngine) {
+          soundEngine.updateEngine({ isMounted: false, speed: 0, isPlayMode: true });
+        }
+        if (!isDragging) {
+          idleSinceMouse += dt;
+          if (idleSinceMouse > 2.5 && Math.abs(state.speed) > 1.0) {
+            state.camYawOffset = THREE.MathUtils.lerp(state.camYawOffset, 0, Math.min(1, dt * 1.8));
+          }
+        }
+      }
+    } else if (state.transportMode === 'ojol') {
+      const ojol = providers.ojolService;
+      if (!ojol || (ojol.state.phase !== 'riding' && ojol.state.phase !== 'waiting')) {
+        dismountOjol({ depart: false });
+      } else {
+        state.x = ojol.state.x;
+        state.y = ojol.state.y;
+        state.z = ojol.state.z;
+        state.heading = ojol.state.heading;
+        state.speed = ojol.state.speed;
+        state.nearBike = false;
+        state.nearBus = null;
+        state.nearOjol = false;
+        playerChar.setLocomotion({ mode: 'sit', speed: state.speed });
+        playerChar.update(dt);
+        if (soundEngine) {
+          soundEngine.updateEngine({ isMounted: true, speed: state.speed, maxSpeed: 22, isPlayMode: true });
+        }
+        if (!isDragging) {
+          idleSinceMouse += dt;
+          if (idleSinceMouse > 2.0 && Math.abs(state.speed) > 1.5) {
+            state.camYawOffset = THREE.MathUtils.lerp(state.camYawOffset, 0, Math.min(1, dt * 2.2));
+            state.camPitch = THREE.MathUtils.lerp(state.camPitch, 0.26, Math.min(1, dt * 2.0));
+          }
+        }
+      }
+    }
 
-    desiredCamPos.set(
-      state.x - Math.sin(orbitYaw) * horizDist,
-      state.y + vertHeight,
-      state.z - Math.cos(orbitYaw) * horizDist,
-    );
-    desiredLookAt.set(
-      state.x + Math.sin(orbitYaw) * 3.5,
-      state.y + camCfg.lookHeight,
-      state.z + Math.cos(orbitYaw) * 3.5,
-    );
+    // Camera positioning: special TransJakarta Bus interior/exterior POV vs standard chase orbit
+    const camCfg = CAM_MODES[state.camModeIdx];
+    const orbitYaw = state.heading + state.camYawOffset;
+
+    if (state.transportMode === 'bus' && state.camModeIdx === 1) {
+      // Interior window-seat passenger POV inside Bus TransJakarta!
+      const fwdX = Math.sin(state.heading);
+      const fwdZ = Math.cos(state.heading);
+      const leftX = Math.cos(state.heading);
+      const leftZ = -Math.sin(state.heading);
+      desiredCamPos.set(
+        state.x + fwdX * 1.4 + leftX * 0.72,
+        state.y + 2.35,
+        state.z + fwdZ * 1.4 + leftZ * 0.72,
+      );
+      desiredLookAt.set(
+        desiredCamPos.x + Math.sin(orbitYaw) * 16,
+        desiredCamPos.y - Math.sin(state.camPitch - 0.25) * 6,
+        desiredCamPos.z + Math.cos(orbitYaw) * 16,
+      );
+    } else if (state.transportMode === 'bus') {
+      // Cinematic exterior chase cam behind the 12m TransJakarta Bus
+      const busDist = THREE.MathUtils.clamp(14.5 + state.camDistOffset, 9.5, 24.0);
+      const horizDist = Math.cos(state.camPitch) * busDist;
+      const vertHeight = Math.sin(state.camPitch) * busDist + 2.8;
+      desiredCamPos.set(
+        state.x - Math.sin(orbitYaw) * horizDist,
+        state.y + vertHeight,
+        state.z - Math.cos(orbitYaw) * horizDist,
+      );
+      desiredLookAt.set(
+        state.x + Math.sin(orbitYaw) * 4.5,
+        state.y + 2.4,
+        state.z + Math.cos(orbitYaw) * 4.5,
+      );
+    } else {
+      const ridingTwoWheel = state.isMounted || state.transportMode === 'ojol';
+      const baseDist = ridingTwoWheel ? camCfg.dist : camCfg.dist * 0.85;
+      const dist = THREE.MathUtils.clamp(
+        baseDist + state.camDistOffset + (ridingTwoWheel ? Math.abs(state.speed) * 0.04 : 0),
+        2.4,
+        15.5,
+      );
+      const horizDist = Math.cos(state.camPitch) * dist;
+      const vertHeight = Math.sin(state.camPitch) * dist + 1.05;
+
+      desiredCamPos.set(
+        state.x - Math.sin(orbitYaw) * horizDist,
+        state.y + vertHeight,
+        state.z - Math.cos(orbitYaw) * horizDist,
+      );
+      desiredLookAt.set(
+        state.x + Math.sin(orbitYaw) * 3.5,
+        state.y + camCfg.lookHeight,
+        state.z + Math.cos(orbitYaw) * 3.5,
+      );
+    }
 
     if (!camInitialized) {
       camera.position.copy(desiredCamPos);
@@ -576,9 +774,14 @@ export function createPlayerMotorController(domElement, soundEngine) {
     group,
     state,
     keys,
+    setTransportProviders,
     toggleMount,
+    boardOjol,
+    dismountOjol,
     getSpeedKmh: () => Math.round(Math.abs(state.speed) * 3.6),
     getSpeedModeLabel: () => {
+      if (state.transportMode === 'bus') return 'Bus TransJakarta';
+      if (state.transportMode === 'ojol') return 'Ojol · Bonceng';
       if (!state.isMounted) return state.isSprinting ? 'Lari' : 'Jalan Kaki';
       return SPEED_MODES[state.speedModeIdx].label;
     },
