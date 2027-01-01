@@ -631,10 +631,14 @@ function animate() {
       if (bigmapOpen) {
         minimap.drawExpanded(bigmapCanvas, playerMotor.state, trafficPos);
       }
+      const lx = isRiding ? playerMotor.state.x : camera.position.x;
+      const lz = isRiding ? playerMotor.state.z : camera.position.z;
+      soundEngine.updateTrafficSound(lx, lz, trafficPos, trafficRunning);
     }
   } else {
     interactPrompt.classList.add('hidden');
     btnHorn.classList.add('hidden');
+    soundEngine.updateTrafficSound(0, 0, null, false);
     if (bigmapOpen) setBigmapOpen(false);
   }
 

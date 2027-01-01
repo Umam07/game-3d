@@ -540,7 +540,14 @@ export function createRiggedPlayerScooter({ color = 0xf1f5f9 } = {}) {
  * - Lampu Parametric Pixel LED depan (putih) & belakang (merah)
  * - Cladding perak bergaris + wheel-arch silver + velg turbine 20 inci
  */
-export function createCityCar({ color = 0xbdb6a6 } = {}) {
+export function createCenteredWheel({ radius = 0.38, width = 0.27, turbine = true } = {}) {
+  const temp = new THREE.Group();
+  wheel(temp, 0, 0, radius, width, { turbine });
+  temp.position.y = -radius;
+  return bake(temp, 'veh_wheel');
+}
+
+export function createCityCar({ color = 0xbdb6a6, includeWheels = true } = {}) {
   const g = new THREE.Group();
   const body = paint(color);
 
@@ -633,7 +640,9 @@ export function createCityCar({ color = 0xbdb6a6 } = {}) {
       const arch = new THREE.TorusGeometry(0.45, 0.045, 6, 16, Math.PI);
       arch.rotateY(Math.PI / 2);
       add(g, arch, SILVER(), s * 0.925, 0.38, z);
-      wheel(g, s * 0.82, z, 0.38, 0.27, { turbine: true });
+      if (includeWheels) {
+        wheel(g, s * 0.82, z, 0.38, 0.27, { turbine: true });
+      }
     }
     // Flush door handles & spion bodi
     box(g, 0.018, 0.028, 0.22, CHROME(), s * 0.945, 0.92, 0.22);

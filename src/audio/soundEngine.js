@@ -27,6 +27,14 @@ export function createSoundEngine() {
   let hornOscB = null;
   let hornActive = false;
 
+  // Spatial passing-car / traffic audio nodes
+  let trafficOsc1 = null;
+  let trafficOsc2 = null;
+  let trafficEngFilter = null;
+  let trafficEngGain = null;
+  let trafficWhooshFilter = null;
+  let trafficWhooshGain = null;
+
   let muted = false;
   let unlocked = false;
 
@@ -119,6 +127,48 @@ export function createSoundEngine() {
 
     hornOscA.start();
     hornOscB.start();
+
+    // === 4. Spatial Road Traffic Engine & Passing Tire Whoosh ===
+    trafficOsc1 = ctx.createOscillator();
+    trafficOsc1.type = 'sawtooth';
+    trafficOsc1.frequency.value = 68;
+
+    trafficOsc2 = ctx.createOscillator();
+    trafficOsc2.type = 'triangle';
+    trafficOsc2.frequency.value = 136;
+
+    trafficEngFilter = ctx.createBiquadFilter();
+    trafficEngFilter.type = 'lowpass';
+    trafficEngFilter.frequency.value = 260;
+    trafficEngFilter.Q.value = 2.4;
+
+    trafficEngGain = ctx.createGain();
+    trafficEngGain.gain.value = 0.0001;
+
+    trafficOsc1.connect(trafficEngFilter);
+    trafficOsc2.connect(trafficEngFilter);
+    trafficEngFilter.connect(trafficEngGain);
+    trafficEngGain.connect(masterGain);
+
+    trafficOsc1.start();
+    trafficOsc2.start();
+
+    const whooshSrc = ctx.createBufferSource();
+    whooshSrc.buffer = noiseBuffer;
+    whooshSrc.loop = true;
+
+    trafficWhooshFilter = ctx.createBiquadFilter();
+    trafficWhooshFilter.type = 'bandpass';
+    trafficWhooshFilter.frequency.value = 520;
+    trafficWhooshFilter.Q.value = 0.9;
+
+    trafficWhooshGain = ctx.createGain();
+    trafficWhooshGain.gain.value = 0.0001;
+
+    whooshSrc.connect(trafficWhooshFilter);
+    trafficWhooshFilter.connect(trafficWhooshGain);
+    trafficWhooshGain.connect(masterGain);
+    whooshSrc.start();
 
     unlocked = true;
   }
@@ -282,11 +332,105 @@ export function createSoundEngine() {
     src.start(now, Math.random(), 0.24);
   }
 
+  /**
+   * Spatial passing-car engine rumble & tire whoosh based on nearest moving road vehicles.
+   */
+  function updateTrafficSound(listenerX, listenerZ, trafficList, active = true) {
+    if (!unlocked || !ctx || !trafficEngGain || !trafficWhooshGain) return;
+    const now = ctx.currentTime;
+
+    if (!active || !trafficList || trafficList.length === 0) {
+      trafficEngGain.gain.setTargetAtTime(0.0001, now, 0.12);
+      trafficWhooshGain.gain.setTargetAtTime(0.0001, now, 0.12);
+      return;
+    }
+
+    const MAX_DIST = 48;
+    const MAX_DIST_SQ = MAX_DIST * MAX_DIST;
+    let nearest = null;
+    let nearestDistSq = MAX_DIST_SQ;
+    let nearbyEnergy = 0;
+
+    for (let i = 0; i < trafficList.length; i++) {
+      const v = trafficList[i];
+      const dx = v.x - listenerX;
+      const dz = v.z - listenerZ;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < MAX_DIST_SQ) {
+        const prox = 1 - Math.sqrt(d2) / MAX_DIST;
+        nearbyEnergy += prox * prox;
+        if (d2 < nearestDistSq) {
+          nearestDistSq = d2;
+          nearest = v;
+        }
+      }
+    }
+
+    if (!nearest) {
+      trafficEngGain.gain.setTargetAtTime(0.0001, now, 0.15);
+      trafficWhooshGain.gain.setTargetAtTime(0.0001, now, 0.15);
+      return;
+    }
+
+    const dist = Math.max(2.0, Math.sqrt(nearestDistSq));
+    const prox = Math.max(0, 1 - dist / MAX_DIST);
+    const atten = prox * prox;
+
+    // Subtle Doppler pitch shift: +8% when approaching player, -8% when receding
+    const toPlayerX = (listenerX - nearest.x) / dist;
+    const toPlayerZ = (listenerZ - nearest.z) / dist;
+    const approachDot = (nearest.ux || 0) * toPlayerX + (nearest.uz || 0) * toPlayerZ;
+    const doppler = 1 + approachDot * 0.085;
+
+    // Distinct engine character per vehicle type
+    let baseFreq = 68;
+    let harmonic = 2.0;
+    let filterCutoff = 260;
+    let volBoost = 1.0;
+
+    if (nearest.type === 'porsche') {
+      baseFreq = 92; // Flat-6 sports growl
+      harmonic = 1.5;
+      filterCutoff = 540;
+      volBoost = 1.35;
+    } else if (nearest.type === 'mazda') {
+      baseFreq = 104; // High-revving rotary purr
+      harmonic = 2.02;
+      filterCutoff = 580;
+      volBoost = 1.25;
+    } else if (nearest.type === 'bus') {
+      baseFreq = 44; // Deep TransJakarta diesel rumble
+      harmonic = 1.98;
+      filterCutoff = 190;
+      volBoost = 1.3;
+    } else if (nearest.type === 'ojol') {
+      baseFreq = 84;
+      harmonic = 2.0;
+      filterCutoff = 320;
+      volBoost = 0.72;
+    }
+
+    const spdRatio = Math.min(1.4, (nearest.speed || 12) / 14);
+    const f1 = baseFreq * spdRatio * doppler;
+    trafficOsc1.frequency.setTargetAtTime(f1, now, 0.07);
+    trafficOsc2.frequency.setTargetAtTime(f1 * harmonic, now, 0.07);
+    trafficEngFilter.frequency.setTargetAtTime(filterCutoff + atten * 360, now, 0.08);
+
+    const engVol = Math.min(0.16, atten * 0.13 * volBoost);
+    trafficEngGain.gain.setTargetAtTime(Math.max(0.0001, engVol), now, 0.08);
+
+    // Passing tire & road whoosh accumulates across nearby cars
+    const whooshVol = Math.min(0.11, Math.min(1.8, nearbyEnergy) * 0.055);
+    trafficWhooshGain.gain.setTargetAtTime(Math.max(0.0001, whooshVol), now, 0.1);
+    trafficWhooshFilter.frequency.setTargetAtTime(380 + atten * 520, now, 0.1);
+  }
+
   return {
     unlock,
     setMuted,
     isMuted: () => muted,
     updateEngine,
+    updateTrafficSound,
     setHorn,
     playIgnition,
     playFootstep,

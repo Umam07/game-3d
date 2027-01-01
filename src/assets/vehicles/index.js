@@ -2,6 +2,7 @@ import {
   createOjolMotor,
   createRegularMotor,
   createRiggedPlayerScooter,
+  createCenteredWheel,
   createCityCar,
   createTransjakartaBus,
 } from './jakartaVehicles.js';
@@ -10,6 +11,7 @@ export {
   createOjolMotor,
   createRegularMotor,
   createRiggedPlayerScooter,
+  createCenteredWheel,
   createCityCar,
   createTransjakartaBus,
 };

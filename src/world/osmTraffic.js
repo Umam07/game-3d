@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   createTransjakartaBus,
   createCityCar,
+  createCenteredWheel,
   createOjolMotor,
 } from '../assets/vehicles/index.js';
 import { ROAD_Y } from './osmRoads.js';
@@ -14,20 +15,39 @@ const Y_LAYER_BY_CLASS = ROAD_Y;
 // Mazda RX-7 GLB stores its stylized palette in glTF emissiveFactor (KHR_materials_unlit)
 const MAZDA_COLORS = {
   '02_-_Default': 0xf8fafc, // Glossy white body
-  Material_1: 0xbe3b3b,     // Red taillights / rear accent
-  Material_2: 0xfd7700,     // Amber turn indicators
-  Material_3: 0x535e7a,     // Tinted glass dark
-  Material_4: 0x717a91,     // Tinted glass mid
-  Material_5: 0x94a0be,     // Tinted glass highlight
-  Material_6: 0x1e1f1f,     // Tires / dark trim
-  Material_7: 0x0f0f0d,     // Wheel wells / undercarriage
-  Material_8: 0x37373b,     // Rim / dark metal
-  Material_9: 0xcbcbcb,     // Silver alloy accents
-  Material_14: 0xfff0cc,    // Warm white headlights
-  Material_17: 0x1d1d1d,    // Rear wing spoiler
-  Material_19: 0x641f1f,    // Deep red brake detail
-  Material_0: 0x262626,     // Interior / vents
+  Material_1: 0xbe3b3b, // Red taillights / rear accent
+  Material_2: 0xfd7700, // Amber turn indicators
+  Material_3: 0x535e7a, // Tinted glass dark
+  Material_4: 0x717a91, // Tinted glass mid
+  Material_5: 0x94a0be, // Tinted glass highlight
+  Material_6: 0x1e1f1f, // Tires / dark trim
+  Material_7: 0x0f0f0d, // Wheel wells / undercarriage
+  Material_8: 0x37373b, // Rim / dark metal
+  Material_9: 0xcbcbcb, // Silver alloy accents
+  Material_14: 0xfff0cc, // Warm white headlights
+  Material_17: 0x1d1d1d, // Rear wing spoiler
+  Material_19: 0x641f1f, // Deep red brake detail
+  Material_0: 0x262626, // Interior / vents
 };
+
+/**
+ * Create a soft oval contact shadow texture so every vehicle looks firmly planted on the asphalt.
+ */
+function createContactShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 14, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(5, 8, 15, 0.72)');
+  grad.addColorStop(0.55, 'rgba(5, 8, 15, 0.42)');
+  grad.addColorStop(1, 'rgba(5, 8, 15, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 /**
  * Bake any hierarchical vehicle THREE.Group into a SINGLE vertex-colored BufferGeometry
@@ -45,10 +65,8 @@ function bakeGroupToGeometry(rootGroup, { colorOverrides = null, skipNameRegex =
     if (g.index) g = g.toNonIndexed();
     g.applyMatrix4(obj.matrixWorld);
 
-    // Ensure normals exist
     if (!g.attributes.normal) g.computeVertexNormals();
 
-    // Strip extra attributes so mergeGeometries succeeds uniformly across all child parts
     for (const attr of Object.keys(g.attributes)) {
       if (attr !== 'position' && attr !== 'normal') {
         g.deleteAttribute(attr);
@@ -84,18 +102,25 @@ function bakeGroupToGeometry(rootGroup, { colorOverrides = null, skipNameRegex =
 }
 
 /**
- * Bake a textured PBR GLB vehicle into one InstancedMesh per unique material
- * so real textures, glass, chrome, and logos are preserved while rendering multiple cars efficiently.
+ * Bake filtered meshes from a textured PBR GLB into one InstancedMesh per unique material,
+ * optionally translating vertices by an axle offset so wheels spin cleanly around their axle center.
  */
-function createMultiMaterialInstancedPool(name, rootGroup, specs) {
+function createMultiMaterialInstancedPool(
+  name,
+  rootGroup,
+  count,
+  { filterFn = null, offset = null } = {},
+) {
   rootGroup.updateMatrixWorld(true);
   const byMat = new Map();
 
   rootGroup.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry) return;
+    if (filterFn && !filterFn(obj)) return;
     let g = obj.geometry.clone();
     if (g.index) g = g.toNonIndexed();
     g.applyMatrix4(obj.matrixWorld);
+    if (offset) g.translate(offset.x, offset.y, offset.z);
     if (!g.attributes.normal) g.computeVertexNormals();
 
     const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
@@ -106,7 +131,6 @@ function createMultiMaterialInstancedPool(name, rootGroup, specs) {
 
   const meshes = [];
   for (const [material, geos] of byMat) {
-    // Normalize attribute set within each material bucket so mergeGeometries never fails
     const hasUv = geos.every((g) => Boolean(g.attributes.uv));
     for (const g of geos) {
       for (const attr of Object.keys(g.attributes)) {
@@ -119,7 +143,7 @@ function createMultiMaterialInstancedPool(name, rootGroup, specs) {
     geos.forEach((g) => g.dispose());
     if (!merged) continue;
 
-    const inst = new THREE.InstancedMesh(merged, material, specs.length);
+    const inst = new THREE.InstancedMesh(merged, material, count);
     inst.name = `${name}_${material.name || meshes.length}`;
     inst.frustumCulled = false;
     meshes.push(inst);
@@ -144,7 +168,7 @@ function preparePolyline(poly) {
     ...poly,
     cumDist,
     totalLength: total,
-    y: Y_LAYER_BY_CLASS[poly.highway] ?? 0.12,
+    y: Y_LAYER_BY_CLASS[poly.highway] ?? 0.1,
   };
 }
 
@@ -183,7 +207,6 @@ function samplePolyline(poly, dist, dir, laneOffset) {
     uz = -uz;
   }
 
-  // Left-hand unit perpendicular in XZ plane (Indonesia traffic)
   const leftX = uz;
   const leftZ = -ux;
 
@@ -199,9 +222,10 @@ function samplePolyline(poly, dist, dir, laneOffset) {
 /**
  * Build animated OSM traffic using efficient InstancedMesh pools:
  * - Bus TransJakarta (on `highway === 'busway'`)
- * - City Cars / Hyundai IONIQ 5 (tinted per-instance)
+ * - City Cars / Hyundai IONIQ 5 (with 4 spinning turbine wheels!)
  * - Ojol riders
- * - Sports Cars from GLB: Porsche 911 Carrera 4S & Mazda RX-7
+ * - Sports Cars from GLB: Porsche 911 Carrera 4S & Mazda RX-7 (with spinning wheels & grounded tires!)
+ * - Soft dark contact shadows under every single vehicle (1 shared InstancedMesh draw call!)
  *
  * Strictly respects `oneway` tag and offsets to LEFT lane (Indonesia left-hand traffic).
  */
@@ -223,6 +247,10 @@ export function buildOsmTraffic(roadPolylines = []) {
     .sort((a, b) => b.totalLength - a.totalLength);
 
   const dummy = new THREE.Object3D();
+  const wheelMat4 = new THREE.Matrix4();
+  const carMat4 = new THREE.Matrix4();
+  const wheelLocal = new THREE.Object3D();
+
   const matShared = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.45,
@@ -231,26 +259,83 @@ export function buildOsmTraffic(roadPolylines = []) {
 
   const allPools = [];
 
-  function writePoolMatrices(meshes, specs) {
+  /**
+   * Write chassis + optional spinning wheel/axle InstancedMeshes for a pool.
+   */
+  function updatePoolMatrices(pool) {
+    const { meshes, specs, wheelSets } = pool;
     for (let i = 0; i < specs.length; i++) {
       const s = specs[i];
       const pose = samplePolyline(s.poly, s.dist, s.dir, s.laneOffset);
       s.x = pose.x;
+      s.y = pose.y;
       s.z = pose.z;
-      dummy.position.set(pose.x, pose.y, pose.z);
-      dummy.rotation.set(0, Math.atan2(pose.ux, pose.uz), 0);
+      s.ux = pose.ux;
+      s.uz = pose.uz;
+
+      const yaw = Math.atan2(pose.ux, pose.uz);
+      // Plant tires 1.2 cm flush into road surface so cars never appear floating
+      dummy.position.set(pose.x, pose.y - 0.012, pose.z);
+      dummy.rotation.set(0, yaw, 0);
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
+      carMat4.copy(dummy.matrix);
+
       for (const m of meshes) {
-        m.setMatrixAt(i, dummy.matrix);
+        m.setMatrixAt(i, carMat4);
+      }
+
+      // Spin wheels/axles in vehicle-local space around +X (forward = +Z)
+      if (wheelSets) {
+        for (const ws of wheelSets) {
+          const spinAngle = (s.dir * s.dist) / ws.radius;
+          if (ws.isSingleAxle) {
+            // Single axle mesh (e.g. Porsche front or rear axle pair) -> 1 instance per car
+            wheelLocal.position.set(ws.offset.x, ws.offset.y, ws.offset.z);
+            wheelLocal.rotation.set(spinAngle, 0, 0);
+            wheelLocal.scale.setScalar(1);
+            wheelLocal.updateMatrix();
+            wheelMat4.multiplyMatrices(carMat4, wheelLocal.matrix);
+            for (const wm of ws.meshes) {
+              wm.setMatrixAt(i, wheelMat4);
+            }
+          } else {
+            // 4 individual wheel positions sharing 1 InstancedMesh -> 4 instances per car
+            const baseIdx = i * ws.offsets.length;
+            for (let w = 0; w < ws.offsets.length; w++) {
+              const off = ws.offsets[w];
+              wheelLocal.position.set(off.x, off.y, off.z);
+              wheelLocal.rotation.set(spinAngle, 0, 0);
+              wheelLocal.scale.setScalar(1);
+              wheelLocal.updateMatrix();
+              wheelMat4.multiplyMatrices(carMat4, wheelLocal.matrix);
+              ws.mesh.setMatrixAt(baseIdx + w, wheelMat4);
+            }
+          }
+        }
       }
     }
+
     for (const m of meshes) {
       m.instanceMatrix.needsUpdate = true;
     }
+    if (wheelSets) {
+      for (const ws of wheelSets) {
+        if (ws.isSingleAxle) {
+          for (const wm of ws.meshes) wm.instanceMatrix.needsUpdate = true;
+        } else {
+          ws.mesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+    }
   }
 
-  function createPool(name, prototypeGroup, specs, { tintPerInstance = false, colorOverrides = null, skipNameRegex = null } = {}) {
+  function createPool(
+    name,
+    prototypeGroup,
+    specs,
+    { tintPerInstance = false, colorOverrides = null, skipNameRegex = null, wheelSets = null } = {},
+  ) {
     if (specs.length === 0) return null;
     const geo = bakeGroupToGeometry(prototypeGroup, { colorOverrides, skipNameRegex });
     if (!geo) return null;
@@ -270,14 +355,18 @@ export function buildOsmTraffic(roadPolylines = []) {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
 
-    writePoolMatrices([mesh], specs);
+    const pool = { meshes: [mesh], specs, wheelSets };
+    updatePoolMatrices(pool);
     group.add(mesh);
-    const pool = { meshes: [mesh], specs };
     allPools.push(pool);
     return pool;
   }
 
-  function buildRoadSpecs(roads, count, { speedBase, speedVar, phaseOffset, phaseStep, laneOne, laneTwo, tints = null }) {
+  function buildRoadSpecs(
+    roads,
+    count,
+    { type, shadowW, shadowL, speedBase, speedVar, phaseOffset, phaseStep, laneOne, laneTwo, tints = null },
+  ) {
     const specs = [];
     if (roads.length === 0) return specs;
     for (let i = 0; i < count; i++) {
@@ -288,6 +377,9 @@ export function buildOsmTraffic(roadPolylines = []) {
       else dir = i % 2 === 0 ? 1 : -1;
 
       specs.push({
+        type,
+        shadowW,
+        shadowL,
         poly,
         dist: ((i * phaseStep + phaseOffset) % 1) * poly.totalLength,
         dir,
@@ -295,7 +387,10 @@ export function buildOsmTraffic(roadPolylines = []) {
         laneOffset: poly.oneway !== 0 ? poly.width * laneOne : poly.width * laneTwo,
         tint: tints ? tints[i % tints.length] : undefined,
         x: 0,
+        y: poly.y,
         z: 0,
+        ux: 0,
+        uz: 1,
       });
     }
     return specs;
@@ -310,20 +405,31 @@ export function buildOsmTraffic(roadPolylines = []) {
       const poly = activeBusways[i % activeBusways.length];
       const dir = poly.oneway === -1 ? -1 : 1;
       busSpecs.push({
+        type: 'bus',
+        shadowW: 3.0,
+        shadowL: 12.8,
         poly,
-        dist: ((Math.floor(i / activeBusways.length) + 0.35) / Math.ceil(busCount / activeBusways.length)) * poly.totalLength,
+        dist:
+          ((Math.floor(i / activeBusways.length) + 0.35) / Math.ceil(busCount / activeBusways.length)) *
+          poly.totalLength,
         dir,
         speed: 11.5 + (i % 3) * 1.2,
-        laneOffset: 0, // dedicated single-lane busway
+        laneOffset: 0,
         x: 0,
+        y: poly.y,
         z: 0,
+        ux: 0,
+        uz: 1,
       });
     }
     createPool('osm_traffic_transjakarta', createTransjakartaBus(), busSpecs);
   }
 
-  // 2) City Cars / Hyundai IONIQ 5 (white base baked so per-instance colors pop!)
+  // 2) City Cars / Hyundai IONIQ 5 (chassis + 4 spinning turbine wheels!)
   const carSpecs = buildRoadSpecs(carRoads, 40, {
+    type: 'car',
+    shadowW: 2.35,
+    shadowL: 4.9,
     speedBase: 12.5,
     speedVar: 2.0,
     phaseOffset: 0.0,
@@ -332,12 +438,35 @@ export function buildOsmTraffic(roadPolylines = []) {
     laneTwo: 0.24,
     tints: CAR_COLORS,
   });
-  createPool('osm_traffic_cars', createCityCar({ color: 0xffffff }), carSpecs, {
-    tintPerInstance: true,
-  });
+  if (carSpecs.length > 0) {
+    const carWheelGeo = bakeGroupToGeometry(createCenteredWheel({ radius: 0.38, width: 0.27, turbine: true }));
+    const carWheelInst = new THREE.InstancedMesh(carWheelGeo, matShared, carSpecs.length * 4);
+    carWheelInst.name = 'osm_traffic_car_wheels';
+    carWheelInst.frustumCulled = false;
+    group.add(carWheelInst);
+
+    const carWheelSet = {
+      isSingleAxle: false,
+      mesh: carWheelInst,
+      radius: 0.38,
+      offsets: [
+        { x: 0.82, y: 0.38, z: 1.44 },
+        { x: -0.82, y: 0.38, z: 1.44 },
+        { x: 0.82, y: 0.38, z: -1.42 },
+        { x: -0.82, y: 0.38, z: -1.42 },
+      ],
+    };
+    createPool('osm_traffic_cars', createCityCar({ color: 0xffffff, includeWheels: false }), carSpecs, {
+      tintPerInstance: true,
+      wheelSets: [carWheelSet],
+    });
+  }
 
   // 3) Ojol Riders (iconic green rider, nimble left-lane offset)
   const ojolSpecs = buildRoadSpecs(ojolRoads, 56, {
+    type: 'ojol',
+    shadowW: 1.05,
+    shadowL: 2.25,
     speedBase: 14.0,
     speedVar: 2.2,
     phaseOffset: 0.19,
@@ -352,8 +481,11 @@ export function buildOsmTraffic(roadPolylines = []) {
   const gltfLoader = new GLTFLoader();
 
   if (carRoads.length > 0) {
-    // 4a) Mazda RX-7 (14 cars, lightweight 5.7k tris baked to 1 InstancedMesh draw call)
+    // 4a) Mazda RX-7 (14 cars, lightweight 5.7k tris + 4 spinning sport wheels!)
     const mazdaSpecs = buildRoadSpecs(carRoads, 14, {
+      type: 'mazda',
+      shadowW: 2.25,
+      shadowL: 4.65,
       speedBase: 14.5,
       speedVar: 2.2,
       phaseOffset: 0.11,
@@ -368,7 +500,7 @@ export function buildOsmTraffic(roadPolylines = []) {
       (gltf) => {
         const wrapper = new THREE.Group();
         const model = gltf.scene;
-        // Hide flat ground shadow quad inside Mazda GLB so it doesn't z-fight with asphalt
+        // Hide flat ground shadow quad inside Mazda GLB so it never z-fights or shifts bbox
         model.traverse((o) => {
           if (o.isMesh && /^floor/i.test(o.name || '')) o.visible = false;
         });
@@ -389,17 +521,42 @@ export function buildOsmTraffic(roadPolylines = []) {
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
         wrapper.add(model);
 
+        // Add 4 spinning sport rims aligned with Mazda RX-7 wheel wells
+        const mazdaWheelGeo = bakeGroupToGeometry(
+          createCenteredWheel({ radius: 0.31, width: 0.24, turbine: false }),
+        );
+        const mazdaWheelInst = new THREE.InstancedMesh(mazdaWheelGeo, matShared, mazdaSpecs.length * 4);
+        mazdaWheelInst.name = 'osm_traffic_mazda_wheels';
+        mazdaWheelInst.frustumCulled = false;
+        group.add(mazdaWheelInst);
+
+        const mazdaWheelSet = {
+          isSingleAxle: false,
+          mesh: mazdaWheelInst,
+          radius: 0.31,
+          offsets: [
+            { x: 0.91, y: 0.31, z: 1.24 },
+            { x: -0.91, y: 0.31, z: 1.24 },
+            { x: 0.91, y: 0.31, z: -1.24 },
+            { x: -0.91, y: 0.31, z: -1.24 },
+          ],
+        };
+
         createPool('osm_traffic_mazda_rx7', wrapper, mazdaSpecs, {
           colorOverrides: MAZDA_COLORS,
           skipNameRegex: /^floor/i,
+          wheelSets: [mazdaWheelSet],
         });
       },
       undefined,
       (err) => console.warn('[osmTraffic] Failed to load /models/mazda_rx7.glb:', err),
     );
 
-    // 4b) Porsche 911 Carrera 4S (8 cars, full PBR materials preserved via material-grouped InstancedMesh)
+    // 4b) Porsche 911 Carrera 4S (8 cars, studio Plane_0 removed, front & rear wheels spin!)
     const porscheSpecs = buildRoadSpecs(carRoads, 8, {
+      type: 'porsche',
+      shadowW: 2.35,
+      shadowL: 4.85,
       speedBase: 16.0,
       speedVar: 2.5,
       phaseOffset: 0.29,
@@ -414,23 +571,95 @@ export function buildOsmTraffic(roadPolylines = []) {
       (gltf) => {
         const wrapper = new THREE.Group();
         const model = gltf.scene;
-        // Porsche 911 already faces +Z; scale uniformly to 4.52 m real-world length & ground tires at y = 0
+
+        const isStudioFloor = (o) => /^Plane_0$/i.test(o.name || '');
+        const isRearWheel = (o) => /^Cylinder\.000_[012]$/.test(o.name || '');
+        const isFrontWheel = (o) => /^Cylinder\.001_[012]$/.test(o.name || '');
+
+        // Compute real car bounding box EXCLUDING the studio floor quad (Plane_0)!
         model.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(model);
+        const box = new THREE.Box3();
+        model.traverse((o) => {
+          if (o.isMesh && !isStudioFloor(o)) box.expandByObject(o);
+        });
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
         box.getSize(size);
         box.getCenter(center);
-        const scale = 4.52 / (size.z || 5.15);
+
+        const scale = 4.52 / (size.z || 4.42);
         model.scale.setScalar(scale);
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
         wrapper.add(model);
+        wrapper.updateMatrixWorld(true);
 
-        const meshes = createMultiMaterialInstancedPool('osm_traffic_porsche_911', wrapper, porscheSpecs);
-        if (meshes.length > 0) {
-          writePoolMatrices(meshes, porscheSpecs);
-          meshes.forEach((m) => group.add(m));
-          allPools.push({ meshes, specs: porscheSpecs });
+        // Compute exact transformed axle centers for front & rear spinning wheel pairs
+        const rearBox = new THREE.Box3();
+        const frontBox = new THREE.Box3();
+        wrapper.traverse((o) => {
+          if (!o.isMesh) return;
+          if (isRearWheel(o)) rearBox.expandByObject(o);
+          else if (isFrontWheel(o)) frontBox.expandByObject(o);
+        });
+
+        const rearCenter = new THREE.Vector3();
+        const frontCenter = new THREE.Vector3();
+        rearBox.getCenter(rearCenter);
+        frontBox.getCenter(frontCenter);
+        const wheelRadius = Math.max(0.28, (rearBox.max.y - rearBox.min.y) * 0.5);
+
+        const chassisMeshes = createMultiMaterialInstancedPool(
+          'osm_traffic_porsche_body',
+          wrapper,
+          porscheSpecs.length,
+          { filterFn: (o) => !isStudioFloor(o) && !isRearWheel(o) && !isFrontWheel(o) },
+        );
+
+        const rearWheelMeshes = createMultiMaterialInstancedPool(
+          'osm_traffic_porsche_rw',
+          wrapper,
+          porscheSpecs.length,
+          {
+            filterFn: isRearWheel,
+            offset: new THREE.Vector3(-rearCenter.x, -rearCenter.y, -rearCenter.z),
+          },
+        );
+
+        const frontWheelMeshes = createMultiMaterialInstancedPool(
+          'osm_traffic_porsche_fw',
+          wrapper,
+          porscheSpecs.length,
+          {
+            filterFn: isFrontWheel,
+            offset: new THREE.Vector3(-frontCenter.x, -frontCenter.y, -frontCenter.z),
+          },
+        );
+
+        const wheelSets = [];
+        if (rearWheelMeshes.length > 0) {
+          rearWheelMeshes.forEach((m) => group.add(m));
+          wheelSets.push({
+            isSingleAxle: true,
+            meshes: rearWheelMeshes,
+            radius: wheelRadius,
+            offset: rearCenter,
+          });
+        }
+        if (frontWheelMeshes.length > 0) {
+          frontWheelMeshes.forEach((m) => group.add(m));
+          wheelSets.push({
+            isSingleAxle: true,
+            meshes: frontWheelMeshes,
+            radius: wheelRadius,
+            offset: frontCenter,
+          });
+        }
+
+        if (chassisMeshes.length > 0) {
+          const pool = { meshes: chassisMeshes, specs: porscheSpecs, wheelSets };
+          updatePoolMatrices(pool);
+          chassisMeshes.forEach((m) => group.add(m));
+          allPools.push(pool);
         }
       },
       undefined,
@@ -438,30 +667,45 @@ export function buildOsmTraffic(roadPolylines = []) {
     );
   }
 
+  // 5) Shared Soft Ground Contact Shadow under EVERY traffic vehicle (1 draw call!)
+  const shadowGeo = new THREE.PlaneGeometry(1, 1);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: createContactShadowTexture(),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const shadowMesh = new THREE.InstancedMesh(shadowGeo, shadowMat, allSpecs.length);
+  shadowMesh.name = 'osm_traffic_contact_shadows';
+  shadowMesh.frustumCulled = false;
+  group.add(shadowMesh);
+
+  function updateShadows() {
+    for (let i = 0; i < allSpecs.length; i++) {
+      const s = allSpecs[i];
+      dummy.position.set(s.x, (s.y ?? 0.1) + 0.015, s.z);
+      dummy.rotation.set(0, Math.atan2(s.ux || 0, s.uz || 1), 0);
+      dummy.scale.set(s.shadowW, 1, s.shadowL);
+      dummy.updateMatrix();
+      shadowMesh.setMatrixAt(i, dummy.matrix);
+    }
+    shadowMesh.instanceMatrix.needsUpdate = true;
+  }
+  updateShadows();
+
   function update(dt) {
     for (const pool of allPools) {
-      const { meshes, specs } = pool;
-      for (let i = 0; i < specs.length; i++) {
-        const s = specs[i];
+      for (let i = 0; i < pool.specs.length; i++) {
+        const s = pool.specs[i];
         s.dist += s.dir * s.speed * dt;
         if (s.dir > 0 && s.dist > s.poly.totalLength) s.dist -= s.poly.totalLength;
         if (s.dir < 0 && s.dist < 0) s.dist += s.poly.totalLength;
-
-        const pose = samplePolyline(s.poly, s.dist, s.dir, s.laneOffset);
-        s.x = pose.x;
-        s.z = pose.z;
-        dummy.position.set(pose.x, pose.y, pose.z);
-        dummy.rotation.set(0, Math.atan2(pose.ux, pose.uz), 0);
-        dummy.scale.setScalar(1);
-        dummy.updateMatrix();
-        for (const m of meshes) {
-          m.setMatrixAt(i, dummy.matrix);
-        }
       }
-      for (const m of meshes) {
-        m.instanceMatrix.needsUpdate = true;
-      }
+      updatePoolMatrices(pool);
     }
+    updateShadows();
   }
 
   return {
@@ -473,7 +717,7 @@ export function buildOsmTraffic(roadPolylines = []) {
       busCount: busSpecs.length,
       carCount: carSpecs.length,
       ojolCount: ojolSpecs.length,
-      drawCalls: allPools.length,
+      drawCalls: allPools.length + 1,
     },
   };
 }
