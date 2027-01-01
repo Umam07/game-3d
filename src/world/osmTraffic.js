@@ -252,18 +252,23 @@ export function buildOsmTraffic(roadPolylines = [], { busStops = [] } = {}) {
   function findStopOnPolyline(poly) {
     if (!busStops || busStops.length === 0) return null;
     let bestStop = null;
-    let bestDistSq = 22 * 22; // within 22m of halte centerline
+    let bestDistSq = 6 * 6; // exact busway lane match (within 6m)
     let bestCum = 0;
 
     for (const stop of busStops) {
-      for (let i = 0; i < poly.points.length; i++) {
-        const pt = poly.points[i];
-        const dx = pt.x - stop.x;
-        const dz = pt.z - stop.z;
-        const d2 = dx * dx + dz * dz;
+      for (let i = 0; i < poly.points.length - 1; i++) {
+        const a = poly.points[i];
+        const b = poly.points[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len2 = dx * dx + dz * dz || 1;
+        const t = THREE.MathUtils.clamp(((stop.x - a.x) * dx + (stop.z - a.z) * dz) / len2, 0, 1);
+        const px = a.x + dx * t;
+        const pz = a.z + dz * t;
+        const d2 = (px - stop.x) * (px - stop.x) + (pz - stop.z) * (pz - stop.z);
         if (d2 < bestDistSq) {
           bestDistSq = d2;
-          bestCum = poly.cumDist[i];
+          bestCum = poly.cumDist[i] + Math.sqrt(len2) * t;
           bestStop = stop;
         }
       }

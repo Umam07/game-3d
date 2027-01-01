@@ -225,11 +225,14 @@ kosanBuilding.position.set(KOSAN_LOCATION.x, 0, KOSAN_LOCATION.z);
 kosanBuilding.rotation.y = KOSAN_LOCATION.rotY;
 networkGroup.add(kosanBuilding);
 
-// Halte TransJakarta "Halte YARSI" positioned flush alongside Busway Koridor 2 in front of Universitas YARSI
-const HALTE_YARSI_BUS_STOP = { x: -162.39, z: 331.28, dwellTime: 5.0 };
+// Halte TransJakarta "Halte YARSI" centered in the 6.72m median island between Eastbound & Westbound Busway Koridor 2
+const HALTE_YARSI_BUS_STOPS = [
+  { x: -162.39, z: 331.28, dwellTime: 5.0 }, // Eastbound Busway Koridor 2 (sisi +Z halte)
+  { x: -159.45, z: 337.32, dwellTime: 5.0 }, // Westbound Busway Koridor 2 (sisi -Z halte)
+];
 const halteYarsi = createHalteYarsi();
-halteYarsi.position.set(-160.2, 0.08, 335.8);
-halteYarsi.rotation.y = Math.atan2(-0.438, -0.899); // +Z front BRT doors face straight onto Busway Koridor 2
+halteYarsi.position.set(-160.92, 0.08, 334.3);
+halteYarsi.rotation.y = Math.atan2(-0.438, -0.899); // Parallel to Busway Koridor 2 & Universitas YARSI
 networkGroup.add(halteYarsi);
 
 // Procedural Web Audio engine (motor RPM, klakson, langkah jalan/lari)
@@ -258,7 +261,7 @@ loadYarsiGeoJson()
     networkGroup.userData.buildingStats = osmBuildings.stats;
 
     const osmTraffic = buildOsmTraffic(osmRoads.roadPolylines, {
-      busStops: [HALTE_YARSI_BUS_STOP],
+      busStops: HALTE_YARSI_BUS_STOPS,
     });
     networkGroup.add(osmTraffic.group);
     networkGroup.userData.trafficStats = osmTraffic.stats;
