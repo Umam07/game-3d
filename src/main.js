@@ -18,6 +18,7 @@ import { buildOsmTraffic } from './world/osmTraffic.js';
 import { buildOsmStreetLife } from './world/osmStreetLife.js';
 import { createPlayerMotorController, KOSAN_LOCATION } from './world/playerMotor.js';
 import { createMinimap } from './ui/minimap.js';
+import { createSoundEngine } from './audio/soundEngine.js';
 import './styles.css';
 
 const ALL_ASSETS = [
@@ -223,8 +224,11 @@ kosanBuilding.position.set(KOSAN_LOCATION.x, 0, KOSAN_LOCATION.z);
 kosanBuilding.rotation.y = KOSAN_LOCATION.rotY;
 networkGroup.add(kosanBuilding);
 
+// Procedural Web Audio engine (motor RPM, klakson, langkah jalan/lari)
+const soundEngine = createSoundEngine();
+
 // Playable on-foot + motorbike controller + real-time GPS minimap
-const playerMotor = createPlayerMotorController(renderer.domElement);
+const playerMotor = createPlayerMotorController(renderer.domElement, soundEngine);
 networkGroup.add(playerMotor.group);
 const minimap = createMinimap(document.getElementById('minimap-canvas'));
 let getTrafficPositions = () => [];
@@ -495,6 +499,28 @@ btnTraffic.addEventListener('click', () => {
   btnTraffic.textContent = trafficRunning ? 'Traffic: Jalan' : 'Traffic: Jeda';
 });
 
+const btnSound = document.getElementById('btn-sound');
+btnSound.addEventListener('click', () => {
+  soundEngine.unlock();
+  const nextMuted = !soundEngine.isMuted();
+  soundEngine.setMuted(nextMuted);
+  btnSound.textContent = nextMuted ? 'Sound: Bisu' : 'Sound: Nyala';
+  btnSound.blur();
+});
+
+const btnHorn = document.getElementById('btn-horn');
+btnHorn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  soundEngine.setHorn(true);
+});
+const releaseHornBtn = () => {
+  soundEngine.setHorn(false);
+  btnHorn.blur();
+};
+btnHorn.addEventListener('pointerup', releaseHornBtn);
+btnHorn.addEventListener('pointerleave', releaseHornBtn);
+btnHorn.addEventListener('pointercancel', releaseHornBtn);
+
 const interactPrompt = document.getElementById('interact-prompt');
 interactPrompt.addEventListener('click', () => {
   playerMotor.toggleMount();
@@ -542,20 +568,24 @@ function animate() {
       if (playerMotor.state.isMounted) {
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Motor';
         interactPrompt.classList.remove('hidden');
+        btnHorn.classList.remove('hidden');
         legendRide.innerHTML =
-          '<span><strong>WASD / ↑↓←→</strong> Kendarai</span><span><strong>Drag Mouse</strong> Kamera</span><span><strong>Shift</strong> Ngebut</span><span><strong>Spasi</strong> Rem</span>';
+          '<span><strong>WASD / ↑↓←→</strong> Kendarai</span><span><strong>H</strong> Klakson</span><span><strong>Shift</strong> Ngebut</span><span><strong>Spasi</strong> Rem</span>';
       } else if (playerMotor.state.nearBike) {
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Motor';
         interactPrompt.classList.remove('hidden');
+        btnHorn.classList.add('hidden');
         legendRide.innerHTML =
           '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Drag Mouse</strong> Kamera</span><span><strong>E</strong> Naik Motor</span>';
       } else {
         interactPrompt.classList.add('hidden');
+        btnHorn.classList.add('hidden');
         legendRide.innerHTML =
           '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Drag Mouse</strong> Kamera</span><span>Dekati motor untuk naik</span>';
       }
     } else {
       interactPrompt.classList.add('hidden');
+      btnHorn.classList.add('hidden');
     }
 
     minimapTimer += dt;
@@ -565,6 +595,7 @@ function animate() {
     }
   } else {
     interactPrompt.classList.add('hidden');
+    btnHorn.classList.add('hidden');
   }
 
   renderer.render(scene, camera);

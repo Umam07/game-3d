@@ -211,7 +211,7 @@ function createPlayerBikeMesh() {
  * - Walk up to your parked motorbike in the Kosan yard and press [E] / [F] to mount & ride!
  * - Press [E] / [F] anytime while stopped/slow on the bike to dismount and explore on foot!
  */
-export function createPlayerMotorController(domElement) {
+export function createPlayerMotorController(domElement, soundEngine) {
   const group = new THREE.Group();
   group.name = 'player_controller_root';
 
@@ -281,6 +281,7 @@ export function createPlayerMotorController(domElement) {
   };
 
   let activePlay = true;
+  let lastStepHalfCycle = 0;
 
   function clearAllKeys() {
     keys.forward = false;
@@ -289,9 +290,11 @@ export function createPlayerMotorController(domElement) {
     keys.right = false;
     keys.brake = false;
     keys.sprint = false;
+    if (soundEngine) soundEngine.setHorn(false);
   }
 
   function toggleMount() {
+    if (soundEngine) soundEngine.unlock();
     if (state.isMounted) {
       // Dismount right beside the parked bike (left side)
       state.isMounted = false;
@@ -301,6 +304,7 @@ export function createPlayerMotorController(domElement) {
       bikeMesh.userData.rider.visible = false;
       walkMesh.visible = true;
       markerRing.visible = true;
+      if (soundEngine) soundEngine.setHorn(false);
 
       const leftX = Math.cos(state.bikeHeading);
       const leftZ = -Math.sin(state.bikeHeading);
@@ -318,10 +322,12 @@ export function createPlayerMotorController(domElement) {
       walkMesh.visible = false;
       bikeMesh.userData.rider.visible = true;
       markerRing.visible = false;
+      if (soundEngine) soundEngine.playIgnition();
     }
   }
 
   function onKey(e, isDown) {
+    if (isDown && soundEngine) soundEngine.unlock();
     const code = e.code;
     const k = (e.key || '').toLowerCase();
 
@@ -345,6 +351,13 @@ export function createPlayerMotorController(domElement) {
     if (code === 'KeyD' || code === 'ArrowRight' || k === 'd') keys.right = isDown;
     if (code === 'Space') keys.brake = isDown;
     if (code === 'ShiftLeft' || code === 'ShiftRight' || k === 'shift') keys.sprint = isDown;
+
+    // Klakson motor on [H] or [K]
+    if (code === 'KeyH' || code === 'KeyK' || k === 'h' || k === 'k') {
+      if (soundEngine) {
+        soundEngine.setHorn(isDown && activePlay && state.isMounted);
+      }
+    }
 
     if (isDown && activePlay) {
       if (code === 'KeyE' || code === 'KeyF' || k === 'e' || k === 'f') {
@@ -375,6 +388,7 @@ export function createPlayerMotorController(domElement) {
 
   if (domElement) {
     domElement.addEventListener('pointerdown', (e) => {
+      if (soundEngine) soundEngine.unlock();
       if (!activePlay) return;
       if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
         document.activeElement.blur();
@@ -464,6 +478,10 @@ export function createPlayerMotorController(domElement) {
     if (!isPlayMode) {
       camInitialized = false;
       isDragging = false;
+      if (soundEngine) {
+        soundEngine.updateEngine({ isMounted: false, speed: 0, isPlayMode: false });
+        soundEngine.setHorn(false);
+      }
       return;
     }
 
@@ -499,6 +517,10 @@ export function createPlayerMotorController(domElement) {
         else state.speed -= Math.sign(state.speed) * drag;
       }
 
+      if (braking && soundEngine) {
+        soundEngine.playBrakeScrub(state.speed);
+      }
+
       const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
       if (steerInput !== 0) {
         const dirSign = state.speed < -0.15 ? -1 : 1;
@@ -525,6 +547,11 @@ export function createPlayerMotorController(domElement) {
         bikeMesh.userData.brakeMat.emissiveIntensity = braking ? 2.4 : 0.45;
       }
 
+      // Update continuous scooter engine sound
+      if (soundEngine) {
+        soundEngine.updateEngine({ isMounted: true, speed: state.speed, maxSpeed: 28, isPlayMode: true });
+      }
+
       // Gently recenter camera behind bike when riding forward
       if (!isDragging) {
         idleSinceMouse += dt;
@@ -535,6 +562,10 @@ export function createPlayerMotorController(domElement) {
       }
     } else {
       // === ON-FOOT WALKING / SPRINTING MODE ===
+      if (soundEngine) {
+        soundEngine.updateEngine({ isMounted: false, speed: 0, isPlayMode: true });
+      }
+
       const moveForward = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
       const moveStrafe = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
       const moving = moveForward !== 0 || moveStrafe !== 0;
@@ -571,6 +602,15 @@ export function createPlayerMotorController(domElement) {
         state.camYawOffset -= stepTurn;
 
         state.walkPhase += dt * state.speed * 3.1;
+
+        // Play stride-synced footstep sound on every half-cycle (left / right foot strike!)
+        const halfCycle = Math.floor(state.walkPhase / Math.PI);
+        if (halfCycle !== lastStepHalfCycle) {
+          lastStepHalfCycle = halfCycle;
+          if (soundEngine) {
+            soundEngine.playFootstep({ isSprinting: state.isSprinting });
+          }
+        }
       }
 
       // Animate legs & arms smoothly
