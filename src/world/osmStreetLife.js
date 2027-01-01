@@ -131,7 +131,7 @@ function sampleSidewalk(path, dist, dir, lateralJitter = 0) {
   // rx, rz matches osmRoads.js walk(): right = (-uz, ux), so left sidewalk = -(half + 1.3) * right
   const rx = -uz;
   const rz = ux;
-  const sideOffset = -(path.width / 2 + 1.3 + lateralJitter);
+  const sideOffset = -(path.width / 2 + 1.55 + lateralJitter);
 
   return {
     x: cx + rx * sideOffset,
@@ -142,6 +142,63 @@ function sampleSidewalk(path, dist, dir, lateralJitter = 0) {
     rx,
     rz,
   };
+}
+
+/**
+ * Split a road's sidewalk into continuous sub-segments that are strictly FREE of any other road/Busway.
+ * Guarantees pedestrians ONLY walk on genuine outer concrete sidewalks!
+ */
+function extractSafeSidewalkPaths(rawPaths, covered) {
+  const safe = [];
+  for (const path of rawPaths) {
+    let run = [];
+    const flush = () => {
+      if (run.length >= 2) {
+        const cumDist = [0];
+        let total = 0;
+        for (let i = 0; i < run.length - 1; i++) {
+          total += Math.hypot(run[i + 1].x - run[i].x, run[i + 1].z - run[i].z);
+          cumDist.push(total);
+        }
+        if (total >= 18) {
+          safe.push({
+            id: path.id,
+            highway: path.highway,
+            width: path.width,
+            points: run,
+            cumDist,
+            totalLength: total,
+            minCampusDist: path.minCampusDist,
+          });
+        }
+      }
+      run = [];
+    };
+
+    // Sample every ~4m along path and check if outer sidewalk point is completely clear of all roads
+    const step = 4;
+    for (let d = 0; d <= path.totalLength; d += step) {
+      const s = sampleSidewalk(path, d, 1, 0);
+      const onAnotherRoad = covered(s.x, s.z, path.id, 1.85);
+      if (onAnotherRoad) {
+        flush();
+      } else {
+        // Store the actual centerline point corresponding to this safe sidewalk spot
+        const pts = path.points;
+        const cd = path.cumDist;
+        let seg = 0;
+        while (seg < cd.length - 2 && cd[seg + 1] < d) seg++;
+        const segLen = cd[seg + 1] - cd[seg] || 1;
+        const t = THREE.MathUtils.clamp((d - cd[seg]) / segLen, 0, 1);
+        run.push({
+          x: pts[seg].x + (pts[seg + 1].x - pts[seg].x) * t,
+          z: pts[seg].z + (pts[seg + 1].z - pts[seg].z) * t,
+        });
+      }
+    }
+    flush();
+  }
+  return safe;
 }
 
 /**
@@ -223,8 +280,8 @@ function makeLimbGeo(w, h, d, withShoe = false) {
 
 /**
  * Build animated sidewalk pedestrians (with backpacks) AND roadside PKL street vendors:
- * - 64 walking pedestrians with animated swinging legs/arms & colorful backpacks = ONLY 6 InstancedMesh draw calls!
- * - 12 roadside PKL stalls (Gerobak Bakso/Mie Ayam/Siomay & Tenda Es Teh/Warkop) along Jl. Letjen Suprapto & campus area!
+ * - 140 walking pedestrians strictly on safe outer sidewalks (never in the road/median) = 6 InstancedMeshes
+ * - 26 roadside PKL stalls (Gerobak Bakso/Mie Ayam/Siomay & Tenda Es Teh/Warkop)
  */
 export function buildOsmStreetLife(roadPolylines = []) {
   const group = new THREE.Group();
@@ -243,19 +300,22 @@ export function buildOsmStreetLife(roadPolylines = []) {
   const nearCampusPaths = paths.filter((p) => p.minCampusDist < 650);
   const activePaths = nearCampusPaths.length >= 4 ? nearCampusPaths : paths.slice(0, 12);
 
+  // Strictly extract road-free outer sidewalk spans so nobody walks on asphalt or median!
+  const safeSidewalks = extractSafeSidewalkPaths(activePaths, covered);
+
   // === 1. Animated Pedestrians with Backpacks (6 InstancedMeshes) ===
-  const PED_COUNT = Math.min(140, Math.max(48, activePaths.length * 10));
+  const PED_COUNT = Math.min(140, Math.max(48, safeSidewalks.length * 6));
   const walkers = [];
 
-  if (activePaths.length > 0) {
+  if (safeSidewalks.length > 0) {
     for (let i = 0; i < PED_COUNT; i++) {
-      const path = activePaths[i % activePaths.length];
+      const path = safeSidewalks[i % safeSidewalks.length];
       walkers.push({
         path,
         dist: rng() * path.totalLength,
         dir: i % 2 === 0 ? 1 : -1,
         speed: 1.15 + rng() * 0.55, // natural walking speed (m/s)
-        jitter: (rng() - 0.5) * 0.85,
+        jitter: (rng() - 0.5) * 0.45, // stay neatly inside the concrete sidewalk width
         phase: rng() * Math.PI * 2,
         scale: 0.92 + rng() * 0.16,
         shirtColor: SHIRT_COLORS[i % SHIRT_COLORS.length],
@@ -306,18 +366,26 @@ export function buildOsmStreetLife(roadPolylines = []) {
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
       w.dist += w.dir * w.speed * dt;
-      if (w.dir > 0 && w.dist > w.path.totalLength) w.dist -= w.path.totalLength;
-      if (w.dir < 0 && w.dist < 0) w.dist += w.path.totalLength;
+      // Ping-pong cleanly along the safe sidewalk stretch instead of teleporting across intersections
+      if (w.dist >= w.path.totalLength) {
+        w.dist = w.path.totalLength;
+        w.dir = -1;
+      } else if (w.dist <= 0) {
+        w.dist = 0;
+        w.dir = 1;
+      }
       w.phase += dt * w.speed * 5.2;
 
       const pose = sampleSidewalk(w.path, w.dist, w.dir, w.jitter);
+      const onRoad = covered(pose.x, pose.z, w.path.id, 1.35);
+      const effScale = onRoad ? 0 : w.scale;
       const yaw = Math.atan2(pose.ux, pose.uz);
       const swing = Math.sin(w.phase) * 0.48;
       const bob = Math.abs(Math.sin(w.phase)) * 0.04;
 
       rootObj.position.set(pose.x, pose.y + bob, pose.z);
       rootObj.rotation.set(0, yaw, 0);
-      rootObj.scale.setScalar(w.scale);
+      rootObj.scale.setScalar(effScale);
       rootObj.updateMatrix();
 
       bodyMesh.setMatrixAt(i, rootObj.matrix);

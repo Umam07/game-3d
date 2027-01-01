@@ -217,7 +217,7 @@ rsYarsi.position.set(50, 0, -0.5);
 campusGroup.add(rsYarsi);
 
 // Playable third-person motorbike + real-time GPS minimap
-const playerMotor = createPlayerMotorController();
+const playerMotor = createPlayerMotorController(renderer.domElement);
 networkGroup.add(playerMotor.group);
 const minimap = createMinimap(document.getElementById('minimap-canvas'));
 let getTrafficPositions = () => [];

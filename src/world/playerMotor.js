@@ -124,7 +124,7 @@ function createPlayerBikeMesh() {
  * Playable third-person motorbike controller with chase-cam POV, leaning physics,
  * keyboard controls (WASD / Arrows / Shift / Space / V), and speed modes.
  */
-export function createPlayerMotorController() {
+export function createPlayerMotorController(domElement) {
   const group = new THREE.Group();
   group.name = 'player_motor_root';
 
@@ -142,19 +142,22 @@ export function createPlayerMotorController() {
     speed: 0,               // m/s
     lean: 0,                // roll lean when cornering
     speedModeIdx: 1,        // 0: Santai, 1: Normal, 2: Sport
-    camModeIdx: 0,          // 0: Close POV (like reference), 1: Medium, 2: Wide
+    camModeIdx: 0,          // 0: Close POV, 1: Medium, 2: Wide
+    camYawOffset: 0,        // Mouse-look horizontal orbit around bike (radians)
+    camPitch: 0.28,         // Mouse-look vertical pitch (radians)
+    camDistOffset: 0,       // Scroll-wheel distance adjustment
   };
 
   const SPEED_MODES = [
-    { label: 'Santai', maxSpeed: 10.5, accel: 9 },
-    { label: 'Normal', maxSpeed: 17.5, accel: 14 },
-    { label: 'Sport', maxSpeed: 26.5, accel: 21 },
+    { label: 'Santai', maxSpeed: 10.5, accel: 11 },
+    { label: 'Normal', maxSpeed: 18.0, accel: 16 },
+    { label: 'Sport', maxSpeed: 27.5, accel: 24 },
   ];
 
   const CAM_MODES = [
-    { dist: 4.3, height: 2.15, lookAhead: 9.0, lookHeight: 1.45 },
-    { dist: 6.4, height: 2.9, lookAhead: 12.0, lookHeight: 1.6 },
-    { dist: 9.5, height: 4.4, lookAhead: 14.0, lookHeight: 1.8 },
+    { dist: 4.5, lookHeight: 1.45 },
+    { dist: 6.8, lookHeight: 1.65 },
+    { dist: 10.0, lookHeight: 1.85 },
   ];
 
   const keys = {
@@ -166,32 +169,127 @@ export function createPlayerMotorController() {
     boost: false,
   };
 
+  let activeRiding = true;
+
+  function clearAllKeys() {
+    keys.forward = false;
+    keys.backward = false;
+    keys.left = false;
+    keys.right = false;
+    keys.brake = false;
+    keys.boost = false;
+  }
+
   function onKey(e, isDown) {
     const code = e.code;
-    if (code === 'KeyW' || code === 'ArrowUp') keys.forward = isDown;
-    if (code === 'KeyS' || code === 'ArrowDown') keys.backward = isDown;
-    if (code === 'KeyA' || code === 'ArrowLeft') keys.left = isDown;
-    if (code === 'KeyD' || code === 'ArrowRight') keys.right = isDown;
-    if (code === 'Space') keys.brake = isDown;
-    if (code === 'ShiftLeft' || code === 'ShiftRight') keys.boost = isDown;
-    if (isDown && code === 'KeyV') {
-      state.speedModeIdx = (state.speedModeIdx + 1) % SPEED_MODES.length;
+    const k = (e.key || '').toLowerCase();
+
+    const isRideKey =
+      code === 'KeyW' || code === 'ArrowUp' || k === 'w' ||
+      code === 'KeyS' || code === 'ArrowDown' || k === 's' ||
+      code === 'KeyA' || code === 'ArrowLeft' || k === 'a' ||
+      code === 'KeyD' || code === 'ArrowRight' || k === 'd' ||
+      code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight';
+
+    if (activeRiding && isRideKey) {
+      e.preventDefault();
+      // Prevent previously clicked HUD buttons from intercepting Space/Enter
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+        document.activeElement.blur();
+      }
     }
-    if (isDown && code === 'KeyC') {
-      state.camModeIdx = (state.camModeIdx + 1) % CAM_MODES.length;
+
+    if (code === 'KeyW' || code === 'ArrowUp' || k === 'w') keys.forward = isDown;
+    if (code === 'KeyS' || code === 'ArrowDown' || k === 's') keys.backward = isDown;
+    if (code === 'KeyA' || code === 'ArrowLeft' || k === 'a') keys.left = isDown;
+    if (code === 'KeyD' || code === 'ArrowRight' || k === 'd') keys.right = isDown;
+    if (code === 'Space') keys.brake = isDown;
+    if (code === 'ShiftLeft' || code === 'ShiftRight' || k === 'shift') keys.boost = isDown;
+
+    if (isDown && activeRiding) {
+      if (code === 'KeyV' || k === 'v') {
+        state.speedModeIdx = (state.speedModeIdx + 1) % SPEED_MODES.length;
+      }
+      if (code === 'KeyC' || k === 'c') {
+        state.camModeIdx = (state.camModeIdx + 1) % CAM_MODES.length;
+        state.camDistOffset = 0;
+      }
     }
   }
 
-  window.addEventListener('keydown', (e) => onKey(e, true));
+  window.addEventListener('keydown', (e) => onKey(e, true), { passive: false });
   window.addEventListener('keyup', (e) => onKey(e, false));
+  window.addEventListener('blur', clearAllKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearAllKeys();
+  });
+
+  // === Mouse-drag 360° camera look & scroll zoom while riding ===
+  let isDragging = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+  let idleSinceMouse = 10;
+
+  if (domElement) {
+    domElement.addEventListener('pointerdown', (e) => {
+      if (!activeRiding) return;
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+        document.activeElement.blur();
+      }
+      isDragging = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      idleSinceMouse = 0;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!activeRiding || !isDragging) return;
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+
+      state.camYawOffset -= dx * 0.0065;
+      state.camPitch = THREE.MathUtils.clamp(state.camPitch + dy * 0.005, 0.06, 1.15);
+      idleSinceMouse = 0;
+    });
+
+    const endDrag = () => {
+      isDragging = false;
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+    domElement.addEventListener(
+      'wheel',
+      (e) => {
+        if (!activeRiding) return;
+        e.preventDefault();
+        state.camDistOffset = THREE.MathUtils.clamp(
+          state.camDistOffset + e.deltaY * 0.004,
+          -1.5,
+          7.0,
+        );
+      },
+      { passive: false },
+    );
+
+    domElement.addEventListener('contextmenu', (e) => {
+      if (activeRiding) e.preventDefault();
+    });
+  }
 
   function resetPosition() {
+    clearAllKeys();
     state.x = SPAWN.x;
     state.y = SPAWN.y;
     state.z = SPAWN.z;
     state.heading = SPAWN.heading;
     state.speed = 0;
     state.lean = 0;
+    state.camYawOffset = 0;
+    state.camPitch = 0.28;
+    state.camDistOffset = 0;
     group.position.set(state.x, state.y, state.z);
     group.rotation.set(0, state.heading, 0);
   }
@@ -203,8 +301,10 @@ export function createPlayerMotorController() {
   let camInitialized = false;
 
   function update(dt, camera, sunLight, isRidingMode) {
+    activeRiding = isRidingMode;
     if (!isRidingMode) {
       camInitialized = false;
+      isDragging = false;
       return;
     }
 
@@ -212,36 +312,41 @@ export function createPlayerMotorController() {
     const maxSpd = keys.boost ? mode.maxSpeed * 1.35 : mode.maxSpeed;
     const accel = keys.boost ? mode.accel * 1.35 : mode.accel;
 
-    // Throttle / braking / coasting
+    // Throttle / braking / reversing
     let braking = false;
     if (keys.brake) {
       braking = true;
-      const decel = 26 * dt;
+      const decel = 30 * dt;
       if (Math.abs(state.speed) <= decel) state.speed = 0;
       else state.speed -= Math.sign(state.speed) * decel;
     } else if (keys.forward) {
-      state.speed = Math.min(maxSpd, state.speed + accel * dt);
-    } else if (keys.backward) {
-      if (state.speed > 0.5) {
+      if (state.speed < 0) {
         braking = true;
-        state.speed = Math.max(0, state.speed - 22 * dt);
+        state.speed = Math.min(0, state.speed + 24 * dt);
       } else {
-        state.speed = Math.max(-4.5, state.speed - 7 * dt);
+        state.speed = Math.min(maxSpd, state.speed + accel * dt);
+      }
+    } else if (keys.backward) {
+      if (state.speed > 0.35) {
+        braking = true;
+        state.speed = Math.max(0, state.speed - 26 * dt);
+      } else {
+        state.speed = Math.max(-5.5, state.speed - 9 * dt);
       }
     } else {
-      // Natural engine drag
-      const drag = 6.5 * dt;
+      // Smooth engine coasting drag
+      const drag = 6.0 * dt;
       if (Math.abs(state.speed) <= drag) state.speed = 0;
       else state.speed -= Math.sign(state.speed) * drag;
     }
 
-    // Steering (speed-sensitive so high speed feels smooth & stable)
+    // Responsive steering at ALL speeds (including gentle pivot while stopped!)
     const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
-    if (Math.abs(state.speed) > 0.15) {
-      const dirSign = state.speed >= 0 ? 1 : -1;
-      const speedFactor = THREE.MathUtils.clamp(Math.abs(state.speed) / 5.5, 0.25, 1.0);
-      const turnRate = 2.15 / (1 + Math.abs(state.speed) * 0.045);
-      state.heading += steerInput * turnRate * speedFactor * dirSign * dt;
+    if (steerInput !== 0) {
+      const dirSign = state.speed < -0.15 ? -1 : 1;
+      const absSpd = Math.abs(state.speed);
+      const turnRate = absSpd < 0.3 ? 1.45 : 2.35 / (1 + absSpd * 0.042);
+      state.heading += steerInput * turnRate * dirSign * dt;
     }
 
     // Move along forward vector
@@ -251,8 +356,8 @@ export function createPlayerMotorController() {
     state.z += fz * state.speed * dt;
 
     // Natural motorbike lean into corners
-    const targetLean = -steerInput * THREE.MathUtils.clamp(Math.abs(state.speed) / 14, 0, 1) * 0.24;
-    state.lean = THREE.MathUtils.lerp(state.lean, targetLean, Math.min(1, dt * 8));
+    const targetLean = -steerInput * THREE.MathUtils.clamp(Math.abs(state.speed) / 13, 0, 1) * 0.25;
+    state.lean = THREE.MathUtils.lerp(state.lean, targetLean, Math.min(1, dt * 8.5));
 
     // Apply transform
     group.position.set(state.x, state.y, state.z);
@@ -261,21 +366,38 @@ export function createPlayerMotorController() {
 
     // Brake light glow feedback
     if (bikeMesh.userData.brakeMat) {
-      bikeMesh.userData.brakeMat.emissiveIntensity = braking ? 2.2 : 0.45;
+      bikeMesh.userData.brakeMat.emissiveIntensity = braking ? 2.4 : 0.45;
     }
 
-    // Chase camera POV (matching the close behind-the-rider angle in reference image!)
+    // Auto-recenter mouse look gently behind bike when driving forward after 2s idle
+    if (!isDragging) {
+      idleSinceMouse += dt;
+      if (idleSinceMouse > 2.0 && Math.abs(state.speed) > 1.8) {
+        state.camYawOffset = THREE.MathUtils.lerp(state.camYawOffset, 0, Math.min(1, dt * 2.4));
+        state.camPitch = THREE.MathUtils.lerp(state.camPitch, 0.28, Math.min(1, dt * 2.0));
+      }
+    }
+
+    // Spherical chase camera orbit around rider (supports full 360° mouse look!)
     const camCfg = CAM_MODES[state.camModeIdx];
-    const dynDist = camCfg.dist + Math.abs(state.speed) * 0.045;
+    const dist = THREE.MathUtils.clamp(
+      camCfg.dist + state.camDistOffset + Math.abs(state.speed) * 0.04,
+      2.6,
+      15.5,
+    );
+    const orbitYaw = state.heading + state.camYawOffset;
+    const horizDist = Math.cos(state.camPitch) * dist;
+    const vertHeight = Math.sin(state.camPitch) * dist + 1.05;
+
     desiredCamPos.set(
-      state.x - fx * dynDist,
-      state.y + camCfg.height,
-      state.z - fz * dynDist,
+      state.x - Math.sin(orbitYaw) * horizDist,
+      state.y + vertHeight,
+      state.z - Math.cos(orbitYaw) * horizDist,
     );
     desiredLookAt.set(
-      state.x + fx * camCfg.lookAhead,
+      state.x + Math.sin(orbitYaw) * 4.0,
       state.y + camCfg.lookHeight,
-      state.z + fz * camCfg.lookAhead,
+      state.z + Math.cos(orbitYaw) * 4.0,
     );
 
     if (!camInitialized) {
@@ -283,9 +405,9 @@ export function createPlayerMotorController() {
       smoothLookAt.copy(desiredLookAt);
       camInitialized = true;
     } else {
-      const followAlpha = Math.min(1, dt * 7.5);
+      const followAlpha = isDragging ? Math.min(1, dt * 18) : Math.min(1, dt * 9.5);
       camera.position.lerp(desiredCamPos, followAlpha);
-      smoothLookAt.lerp(desiredLookAt, Math.min(1, dt * 10));
+      smoothLookAt.lerp(desiredLookAt, Math.min(1, dt * 12));
     }
     camera.lookAt(smoothLookAt);
 
@@ -308,6 +430,7 @@ export function createPlayerMotorController() {
     },
     cycleCamMode: () => {
       state.camModeIdx = (state.camModeIdx + 1) % CAM_MODES.length;
+      state.camDistOffset = 0;
     },
     resetPosition,
     update,
