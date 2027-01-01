@@ -160,11 +160,174 @@ export function createMinimap(canvasEl) {
 
     // Tiny campus label badge inside minimap top-left
     ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.fillRect(6, 6, 98, 18);
+    ctx.fillRect(6, 6, 124, 18);
     ctx.fillStyle = '#e2e8f0';
     ctx.font = 'bold 10px sans-serif';
-    ctx.fillText('● YARSI · C. PUTIH', 11, 18);
+    ctx.fillText('● YARSI · C. PUTIH  [M]', 11, 18);
   }
 
-  return { setRoads, draw };
+  /**
+   * Wide North-up interactive overview map (toggled via [M] key).
+   * Shows a broad ~1.3 km view of Cempaka Putih, Universitas YARSI, RS YARSI,
+   * Kosan Mahasiswa, Busway Koridor 2, parked motorbike, and live traffic.
+   */
+  function drawExpanded(bigCanvas, playerState, trafficPoints = []) {
+    if (!bigCanvas) return;
+    const bctx = bigCanvas.getContext('2d');
+    const BW = bigCanvas.width;
+    const BH = bigCanvas.height;
+    const bcx = BW / 2;
+    const bcy = BH / 2;
+    const BIG_SCALE = 0.52; // ~1460m x 1000m visible area
+
+    bctx.clearRect(0, 0, BW, BH);
+    bctx.fillStyle = '#0f172a';
+    bctx.fillRect(0, 0, BW, BH);
+
+    const px = playerState.x;
+    const pz = playerState.z;
+
+    // Subtle 100m coordinate grid
+    bctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    bctx.lineWidth = 1;
+    const step = 100;
+    const gx0 = Math.floor((px - BW / (2 * BIG_SCALE)) / step) * step;
+    const gx1 = px + BW / (2 * BIG_SCALE);
+    const gz0 = Math.floor((pz - BH / (2 * BIG_SCALE)) / step) * step;
+    const gz1 = pz + BH / (2 * BIG_SCALE);
+
+    for (let x = gx0; x <= gx1; x += step) {
+      const sx = bcx + (x - px) * BIG_SCALE;
+      bctx.beginPath();
+      bctx.moveTo(sx, 0);
+      bctx.lineTo(sx, BH);
+      bctx.stroke();
+    }
+    for (let z = gz0; z <= gz1; z += step) {
+      const sz = bcy + (z - pz) * BIG_SCALE;
+      bctx.beginPath();
+      bctx.moveTo(0, sz);
+      bctx.lineTo(BW, sz);
+      bctx.stroke();
+    }
+
+    // Draw OSM roads (North-up: +X east = right, +Z south = down)
+    for (const r of roads) {
+      const pts = r.points;
+      if (!pts || pts.length < 2) continue;
+      if (r.highway === 'busway') {
+        bctx.strokeStyle = '#ef4444';
+        bctx.lineWidth = 3.2;
+      } else if (['trunk', 'primary', 'motorway'].includes(r.highway)) {
+        bctx.strokeStyle = '#38bdf8';
+        bctx.lineWidth = 4.6;
+      } else if (['secondary', 'tertiary'].includes(r.highway)) {
+        bctx.strokeStyle = '#94a3b8';
+        bctx.lineWidth = 2.8;
+      } else {
+        bctx.strokeStyle = '#334155';
+        bctx.lineWidth = 1.4;
+      }
+
+      bctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const sx = bcx + (pts[i].x - px) * BIG_SCALE;
+        const sz = bcy + (pts[i].z - pz) * BIG_SCALE;
+        if (i === 0) bctx.moveTo(sx, sz);
+        else bctx.lineTo(sx, sz);
+      }
+      bctx.stroke();
+    }
+
+    // Live traffic dots
+    bctx.fillStyle = '#facc15';
+    for (const tp of trafficPoints) {
+      const tx = bcx + (tp.x - px) * BIG_SCALE;
+      const tz = bcy + (tp.z - pz) * BIG_SCALE;
+      if (tx < -10 || tx > BW + 10 || tz < -10 || tz > BH + 10) continue;
+      bctx.beginPath();
+      bctx.arc(tx, tz, 2.4, 0, Math.PI * 2);
+      bctx.fill();
+    }
+
+    // Helper for labeled landmark pins
+    function drawPin(wx, wz, color, label) {
+      const sx = bcx + (wx - px) * BIG_SCALE;
+      const sz = bcy + (wz - pz) * BIG_SCALE;
+      bctx.fillStyle = color;
+      bctx.beginPath();
+      bctx.arc(sx, sz, 6.5, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.strokeStyle = '#ffffff';
+      bctx.lineWidth = 2;
+      bctx.stroke();
+
+      bctx.font = 'bold 11px sans-serif';
+      const tw = bctx.measureText(label).width;
+      bctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      bctx.fillRect(sx + 10, sz - 9, tw + 10, 18);
+      bctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      bctx.lineWidth = 1;
+      bctx.strokeRect(sx + 10, sz - 9, tw + 10, 18);
+      bctx.fillStyle = '#f8fafc';
+      bctx.fillText(label, sx + 15, sz + 4);
+    }
+
+    drawPin(CAMPUS_POS.x, CAMPUS_POS.z, '#ef4444', 'Universitas YARSI');
+    drawPin(-86, 408, '#f97316', 'RS YARSI');
+    drawPin(-172, 526, '#0ea5e9', 'Kosan Mahasiswa');
+
+    // Parked motorbike marker when on foot
+    if (!playerState.isMounted && playerState.bikeX !== undefined) {
+      const bx = bcx + (playerState.bikeX - px) * BIG_SCALE;
+      const bz = bcy + (playerState.bikeZ - pz) * BIG_SCALE;
+      bctx.fillStyle = '#22c55e';
+      bctx.fillRect(bx - 5, bz - 5, 10, 10);
+      bctx.strokeStyle = '#ffffff';
+      bctx.lineWidth = 1.6;
+      bctx.strokeRect(bx - 5, bz - 5, 10, 10);
+    }
+
+    // Player directional green arrow (rotated to real compass heading in North-up view)
+    // Heading 0 = +Z (south/down), PI = -Z (north/up), +PI/2 = +X (east/right)
+    bctx.save();
+    bctx.translate(bcx, bcy);
+    bctx.rotate(Math.PI - playerState.heading);
+    bctx.fillStyle = '#22c55e';
+    bctx.strokeStyle = '#ffffff';
+    bctx.lineWidth = 2.2;
+    bctx.beginPath();
+    bctx.moveTo(0, -12);
+    bctx.lineTo(8, 9);
+    bctx.lineTo(0, 4);
+    bctx.lineTo(-8, 9);
+    bctx.closePath();
+    bctx.fill();
+    bctx.stroke();
+    bctx.restore();
+
+    // Distance to Universitas YARSI & North compass badge
+    const distYarsi = Math.round(Math.hypot(CAMPUS_POS.x - px, CAMPUS_POS.z - pz));
+    bctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    bctx.fillRect(12, 12, 185, 26);
+    bctx.fillStyle = '#e2e8f0';
+    bctx.font = 'bold 12px sans-serif';
+    bctx.fillText(`Jarak ke YARSI: ${distYarsi} m`, 22, 29);
+
+    // Compass N indicator top-right
+    bctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    bctx.beginPath();
+    bctx.arc(BW - 28, 28, 16, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    bctx.lineWidth = 1.2;
+    bctx.stroke();
+    bctx.fillStyle = '#f87171';
+    bctx.font = 'bold 13px sans-serif';
+    bctx.textAlign = 'center';
+    bctx.fillText('U', BW - 28, 33);
+    bctx.textAlign = 'left';
+  }
+
+  return { setRoads, draw, drawExpanded };
 }

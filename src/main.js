@@ -527,6 +527,41 @@ interactPrompt.addEventListener('click', () => {
   interactPrompt.blur();
 });
 
+// Wide overview map overlay toggled via [M] key or clicking minimap
+const bigmapOverlay = document.getElementById('bigmap-overlay');
+const bigmapCanvas = document.getElementById('bigmap-canvas');
+const btnCloseBigmap = document.getElementById('btn-close-bigmap');
+const minimapBox = document.getElementById('minimap-box');
+let bigmapOpen = false;
+
+function setBigmapOpen(open) {
+  bigmapOpen = Boolean(open);
+  bigmapOverlay.classList.toggle('hidden', !bigmapOpen);
+  if (bigmapOpen) {
+    minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions());
+  }
+}
+
+minimapBox.addEventListener('click', () => setBigmapOpen(!bigmapOpen));
+btnCloseBigmap.addEventListener('click', () => {
+  setBigmapOpen(false);
+  btnCloseBigmap.blur();
+});
+bigmapOverlay.addEventListener('click', (e) => {
+  if (e.target === bigmapOverlay) setBigmapOpen(false);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'KeyM' || (e.key || '').toLowerCase() === 'm') {
+    if (networkGroup.visible) {
+      e.preventDefault();
+      setBigmapOpen(!bigmapOpen);
+    }
+  } else if (e.code === 'Escape' && bigmapOpen) {
+    setBigmapOpen(false);
+  }
+});
+
 // Start directly in Main (Kosan) on-foot mode!
 showRideMode();
 
@@ -570,18 +605,18 @@ function animate() {
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.remove('hidden');
         legendRide.innerHTML =
-          '<span><strong>WASD / ↑↓←→</strong> Kendarai</span><span><strong>H</strong> Klakson</span><span><strong>Shift</strong> Ngebut</span><span><strong>Spasi</strong> Rem</span>';
+          '<span><strong>WASD / ↑↓←→</strong> Kendarai</span><span><strong>Klik Kiri/Kanan</strong> Kamera</span><span><strong>M</strong> Peta Luas</span><span><strong>H</strong> Klakson</span><span><strong>Spasi</strong> Rem</span>';
       } else if (playerMotor.state.nearBike) {
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Motor';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
         legendRide.innerHTML =
-          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Drag Mouse</strong> Kamera</span><span><strong>E</strong> Naik Motor</span>';
+          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Klik Kiri/Kanan</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>E</strong> Naik Motor</span>';
       } else {
         interactPrompt.classList.add('hidden');
         btnHorn.classList.add('hidden');
         legendRide.innerHTML =
-          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Drag Mouse</strong> Kamera</span><span>Dekati motor untuk naik</span>';
+          '<span><strong>WASD / ↑↓←→</strong> Jalan Kaki</span><span><strong>Shift</strong> Lari</span><span><strong>Klik Kiri/Kanan</strong> Kamera</span><span><strong>M</strong> Peta Luas</span>';
       }
     } else {
       interactPrompt.classList.add('hidden');
@@ -591,11 +626,16 @@ function animate() {
     minimapTimer += dt;
     if (minimapTimer >= 0.05) {
       minimapTimer = 0;
-      minimap.draw(playerMotor.state, getTrafficPositions());
+      const trafficPos = getTrafficPositions();
+      minimap.draw(playerMotor.state, trafficPos);
+      if (bigmapOpen) {
+        minimap.drawExpanded(bigmapCanvas, playerMotor.state, trafficPos);
+      }
     }
   } else {
     interactPrompt.classList.add('hidden');
     btnHorn.classList.add('hidden');
+    if (bigmapOpen) setBigmapOpen(false);
   }
 
   renderer.render(scene, camera);

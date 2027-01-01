@@ -261,6 +261,9 @@ export function createPlayerMotorController(domElement, soundEngine) {
     domElement.addEventListener('pointerdown', (e) => {
       if (soundEngine) soundEngine.unlock();
       if (!activePlay) return;
+      // Left click (0) and Right click (2) are exclusively for camera orbit
+      if (e.button !== 0 && e.button !== 2) return;
+      e.preventDefault();
       if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
         document.activeElement.blur();
       }
@@ -356,8 +359,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
     if (state.isMounted) {
       // === RIDING MOTORBIKE MODE ===
       const mode = SPEED_MODES[state.speedModeIdx];
-      const maxSpd = keys.sprint ? mode.maxSpeed * 1.35 : mode.maxSpeed;
-      const accel = keys.sprint ? mode.accel * 1.35 : mode.accel;
+      const maxSpd = keys.sprint ? mode.maxSpeed * 1.25 : mode.maxSpeed;
+      const accel = keys.sprint ? mode.accel * 1.3 : mode.accel;
 
       let braking = false;
       if (keys.brake) {
@@ -369,7 +372,12 @@ export function createPlayerMotorController(domElement, soundEngine) {
         if (state.speed < 0) {
           braking = true;
           state.speed = Math.min(0, state.speed + 24 * dt);
+        } else if (state.speed > maxSpd) {
+          // Smoothly bleed speed down when switching to a lower speed mode (e.g. Normal 65 -> Santai 38)
+          const engineBrake = 5.2 * dt;
+          state.speed = Math.max(maxSpd, state.speed - engineBrake);
         } else {
+          // Smoothly accelerate up to the active mode's max speed ONLY while throttle is held
           state.speed = Math.min(maxSpd, state.speed + accel * dt);
         }
       } else if (keys.backward) {
@@ -380,7 +388,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
           state.speed = Math.max(-5.5, state.speed - 9 * dt);
         }
       } else {
-        const drag = 6.0 * dt;
+        // Coast smoothly down when throttle is released
+        const drag = 5.2 * dt;
         if (Math.abs(state.speed) <= drag) state.speed = 0;
         else state.speed -= Math.sign(state.speed) * drag;
       }

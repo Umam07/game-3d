@@ -56,7 +56,7 @@
 
     <!-- Bottom-left GPS Minimap & Speedometer (shown in Main & Kamera Bebas) -->
     <section id="minimap-hud" class="minimap-hud">
-      <div class="minimap-box">
+      <div id="minimap-box" class="minimap-box" title="Klik atau tekan M untuk membuka Peta Luas">
         <canvas id="minimap-canvas" width="210" height="145"></canvas>
       </div>
       <div class="speedo-box">
@@ -78,12 +78,34 @@
       </div>
     </section>
 
+    <!-- Wide Overview Map Modal (toggled with [M]) -->
+    <div id="bigmap-overlay" class="bigmap-overlay hidden" role="dialog" aria-label="Peta Luas">
+      <div class="bigmap-card">
+        <div class="bigmap-header">
+          <div>
+            <h2>Peta Wilayah — Universitas YARSI &amp; Cempaka Putih</h2>
+            <p>Arah Utara di atas · Posisi pemain, kampus, kosan &amp; lalu lintas real-time</p>
+          </div>
+          <button id="btn-close-bigmap" class="btn-mini">Tutup <kbd>M</kbd></button>
+        </div>
+        <canvas id="bigmap-canvas" width="760" height="480"></canvas>
+        <div class="bigmap-legend">
+          <span><i class="dot dot-player"></i> Pemain</span>
+          <span><i class="dot dot-yarsi"></i> Univ. YARSI</span>
+          <span><i class="dot dot-rs"></i> RS YARSI</span>
+          <span><i class="dot dot-kosan"></i> Kosan</span>
+          <span><i class="dot dot-busway"></i> Koridor Busway</span>
+          <span><i class="dot dot-traffic"></i> Lalu Lintas</span>
+        </div>
+      </div>
+    </div>
+
     <!-- Bottom controls hint -->
     <footer class="hud-bottom">
       <div id="legend-ride" class="legend">
         <span><strong>WASD / ↑↓←→</strong> Kendarai</span>
-        <span><strong>Drag Mouse</strong> Kamera</span>
-        <span><strong>Shift</strong> Ngebut</span>
+        <span><strong>Klik Kiri/Kanan</strong> Kamera</span>
+        <span><strong>M</strong> Peta Luas</span>
         <span><strong>Spasi</strong> Rem</span>
       </div>
       <div id="legend-orbit" class="legend hidden">
