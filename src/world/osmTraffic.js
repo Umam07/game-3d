@@ -229,7 +229,7 @@ function samplePolyline(poly, dist, dir, laneOffset) {
  *
  * Strictly respects `oneway` tag and offsets to LEFT lane (Indonesia left-hand traffic).
  */
-export function buildOsmTraffic(roadPolylines = []) {
+export function buildOsmTraffic(roadPolylines = [], { busStops = [] } = {}) {
   const group = new THREE.Group();
   group.name = 'osm_traffic_layer';
 
@@ -245,6 +245,31 @@ export function buildOsmTraffic(roadPolylines = []) {
   const ojolRoads = prepared
     .filter((p) => ['trunk', 'primary', 'secondary', 'tertiary', 'residential'].includes(p.highway))
     .sort((a, b) => b.totalLength - a.totalLength);
+
+  /**
+   * Find the polyline distance `stopDist` where a busway passes closest to any configured Halte stop.
+   */
+  function findStopOnPolyline(poly) {
+    if (!busStops || busStops.length === 0) return null;
+    let bestStop = null;
+    let bestDistSq = 22 * 22; // within 22m of halte centerline
+    let bestCum = 0;
+
+    for (const stop of busStops) {
+      for (let i = 0; i < poly.points.length; i++) {
+        const pt = poly.points[i];
+        const dx = pt.x - stop.x;
+        const dz = pt.z - stop.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestCum = poly.cumDist[i];
+          bestStop = stop;
+        }
+      }
+    }
+    return bestStop ? { dist: bestCum, dwellTime: bestStop.dwellTime ?? 5.0 } : null;
+  }
 
   const dummy = new THREE.Object3D();
   const wheelMat4 = new THREE.Matrix4();
@@ -290,7 +315,6 @@ export function buildOsmTraffic(roadPolylines = []) {
         for (const ws of wheelSets) {
           const spinAngle = (s.dir * s.dist) / ws.radius;
           if (ws.isSingleAxle) {
-            // Single axle mesh (e.g. Porsche front or rear axle pair) -> 1 instance per car
             wheelLocal.position.set(ws.offset.x, ws.offset.y, ws.offset.z);
             wheelLocal.rotation.set(spinAngle, 0, 0);
             wheelLocal.scale.setScalar(1);
@@ -300,7 +324,6 @@ export function buildOsmTraffic(roadPolylines = []) {
               wm.setMatrixAt(i, wheelMat4);
             }
           } else {
-            // 4 individual wheel positions sharing 1 InstancedMesh -> 4 instances per car
             const baseIdx = i * ws.offsets.length;
             for (let w = 0; w < ws.offsets.length; w++) {
               const off = ws.offsets[w];
@@ -384,6 +407,7 @@ export function buildOsmTraffic(roadPolylines = []) {
         dist: ((i * phaseStep + phaseOffset) % 1) * poly.totalLength,
         dir,
         speed: speedBase + (i % 5) * speedVar,
+        currentSpeed: speedBase + (i % 5) * speedVar,
         laneOffset: poly.oneway !== 0 ? poly.width * laneOne : poly.width * laneTwo,
         tint: tints ? tints[i % tints.length] : undefined,
         x: 0,
@@ -396,7 +420,7 @@ export function buildOsmTraffic(roadPolylines = []) {
     return specs;
   }
 
-  // 1) TransJakarta Buses across dedicated `busway` corridors (including Koridor 2 in front of YARSI!)
+  // 1) TransJakarta Buses across dedicated `busway` corridors (stopping 5s at Halte YARSI!)
   const busSpecs = [];
   if (buswayRoads.length > 0) {
     const activeBusways = buswayRoads.slice(0, Math.min(8, buswayRoads.length));
@@ -404,6 +428,8 @@ export function buildOsmTraffic(roadPolylines = []) {
     for (let i = 0; i < busCount; i++) {
       const poly = activeBusways[i % activeBusways.length];
       const dir = poly.oneway === -1 ? -1 : 1;
+      const stopInfo = findStopOnPolyline(poly);
+      const cruise = 11.5 + (i % 3) * 1.2;
       busSpecs.push({
         type: 'bus',
         shadowW: 3.0,
@@ -413,7 +439,12 @@ export function buildOsmTraffic(roadPolylines = []) {
           ((Math.floor(i / activeBusways.length) + 0.35) / Math.ceil(busCount / activeBusways.length)) *
           poly.totalLength,
         dir,
-        speed: 11.5 + (i % 3) * 1.2,
+        speed: cruise,
+        currentSpeed: cruise,
+        stopDist: stopInfo ? stopInfo.dist : null,
+        dwellDuration: stopInfo ? stopInfo.dwellTime : 5.0,
+        dwellTimer: 0,
+        stopCooldown: 0,
         laneOffset: 0,
         x: 0,
         y: poly.y,
@@ -500,12 +531,10 @@ export function buildOsmTraffic(roadPolylines = []) {
       (gltf) => {
         const wrapper = new THREE.Group();
         const model = gltf.scene;
-        // Hide flat ground shadow quad inside Mazda GLB so it never z-fights or shifts bbox
         model.traverse((o) => {
           if (o.isMesh && /^floor/i.test(o.name || '')) o.visible = false;
         });
 
-        // Mazda RX-7 faces -X; rotate +90° around Y so front faces +Z, scale to 4.30 m length
         model.rotation.y = Math.PI / 2;
         model.updateMatrixWorld(true);
         const box = new THREE.Box3();
@@ -521,7 +550,6 @@ export function buildOsmTraffic(roadPolylines = []) {
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
         wrapper.add(model);
 
-        // Add 4 spinning sport rims aligned with Mazda RX-7 wheel wells
         const mazdaWheelGeo = bakeGroupToGeometry(
           createCenteredWheel({ radius: 0.31, width: 0.24, turbine: false }),
         );
@@ -576,7 +604,6 @@ export function buildOsmTraffic(roadPolylines = []) {
         const isRearWheel = (o) => /^Cylinder\.000_[012]$/.test(o.name || '');
         const isFrontWheel = (o) => /^Cylinder\.001_[012]$/.test(o.name || '');
 
-        // Compute real car bounding box EXCLUDING the studio floor quad (Plane_0)!
         model.updateMatrixWorld(true);
         const box = new THREE.Box3();
         model.traverse((o) => {
@@ -593,7 +620,6 @@ export function buildOsmTraffic(roadPolylines = []) {
         wrapper.add(model);
         wrapper.updateMatrixWorld(true);
 
-        // Compute exact transformed axle centers for front & rear spinning wheel pairs
         const rearBox = new THREE.Box3();
         const frontBox = new THREE.Box3();
         wrapper.traverse((o) => {
@@ -695,11 +721,50 @@ export function buildOsmTraffic(roadPolylines = []) {
   }
   updateShadows();
 
+  let anyBusStoppedAtHalte = false;
+
   function update(dt) {
+    anyBusStoppedAtHalte = false;
+
     for (const pool of allPools) {
       for (let i = 0; i < pool.specs.length; i++) {
         const s = pool.specs[i];
-        s.dist += s.dir * s.speed * dt;
+
+        if (s.type === 'bus' && s.stopDist !== null && s.stopDist !== undefined) {
+          if (s.stopCooldown > 0) s.stopCooldown = Math.max(0, s.stopCooldown - dt);
+
+          if (s.dwellTimer > 0) {
+            // Bus is stopped at Halte YARSI waiting 5s for passengers to board!
+            s.dwellTimer -= dt;
+            s.currentSpeed = 0;
+            anyBusStoppedAtHalte = true;
+            if (s.dwellTimer <= 0) {
+              s.dwellTimer = 0;
+              s.stopCooldown = 12; // depart smoothly without immediately re-stopping
+            }
+          } else {
+            const rem = s.dir > 0 ? s.stopDist - s.dist : s.dist - s.stopDist;
+            if (s.stopCooldown <= 0 && rem >= -0.8 && rem < 28) {
+              if (rem <= 1.2) {
+                // Reached Halte platform doors -> stop for 5 seconds!
+                s.currentSpeed = 0;
+                s.dwellTimer = s.dwellDuration || 5.0;
+                anyBusStoppedAtHalte = true;
+              } else {
+                // Smooth deceleration into Halte YARSI
+                const targetSpd = Math.max(1.6, s.speed * (rem / 28));
+                s.currentSpeed = THREE.MathUtils.lerp(s.currentSpeed, targetSpd, Math.min(1, dt * 4.5));
+              }
+            } else {
+              // Smooth acceleration back up to cruise speed
+              s.currentSpeed = Math.min(s.speed, s.currentSpeed + 4.2 * dt);
+            }
+            s.dist += s.dir * s.currentSpeed * dt;
+          }
+        } else {
+          s.dist += s.dir * s.speed * dt;
+        }
+
         if (s.dir > 0 && s.dist > s.poly.totalLength) s.dist -= s.poly.totalLength;
         if (s.dir < 0 && s.dist < 0) s.dist += s.poly.totalLength;
       }
@@ -712,6 +777,7 @@ export function buildOsmTraffic(roadPolylines = []) {
     group,
     update,
     getPositions: () => allSpecs,
+    isBusStoppedAtHalte: () => anyBusStoppedAtHalte,
     stats: {
       totalVehicles: allSpecs.length,
       busCount: busSpecs.length,

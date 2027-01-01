@@ -7,6 +7,7 @@ import {
   createYarsiParkingDeck,
 } from './yarsiCampus.js';
 import { createKosanBuilding } from './kosan.js';
+import { createHalteYarsi } from './halteYarsi.js';
 
 export {
   createYarsiCampusComplex,
@@ -16,6 +17,7 @@ export {
   createRsYarsiTower,
   createYarsiParkingDeck,
   createKosanBuilding,
+  createHalteYarsi,
 };
 
 export const BUILDING_ASSET_CATALOG = [

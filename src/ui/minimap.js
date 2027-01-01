@@ -275,6 +275,7 @@ export function createMinimap(canvasEl) {
 
     drawPin(CAMPUS_POS.x, CAMPUS_POS.z, '#ef4444', 'Universitas YARSI');
     drawPin(-86, 408, '#f97316', 'RS YARSI');
+    drawPin(-160, 336, '#3b82f6', 'Halte YARSI');
     drawPin(-172, 526, '#0ea5e9', 'Kosan Mahasiswa');
 
     // Parked motorbike marker when on foot
