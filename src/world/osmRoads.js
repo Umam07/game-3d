@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { projectLonLat } from './osmProjection.js';
+import { buildSupraptoStreetDetails } from './supraptoStreetDetails.js';
 
 // Default widths (meters) per highway class
 const DEFAULT_WIDTH_BY_CLASS = {
@@ -83,10 +84,10 @@ function mulberry32(seed) {
  * - roughnessMap: glossy-ish tire wear tracks vs matte coarse asphalt shoulders
  * UV.x is cumulative distance in meters; repeat.x = 1/12 tiles markings every 12 meters.
  */
-function createOsmRoadPbrTextures() {
+function createOsmRoadPbrTextures({ bikeLane = false } = {}) {
   const W = 1024;
   const H = 512;
-  const rng = mulberry32(202701);
+  const rng = mulberry32(bikeLane ? 202705 : 202701);
 
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = W;
@@ -103,155 +104,143 @@ function createOsmRoadPbrTextures() {
   roughCanvas.height = H;
   const rctx = roughCanvas.getContext('2d');
 
-  // Neutral bright base so vertexColors control exact class shade without crushing to black
-  actx.fillStyle = '#cdd1d6';
+  // Neutral bright base matching clean Jakarta Street View asphalt
+  actx.fillStyle = '#d3d6da';
   actx.fillRect(0, 0, W, H);
 
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, W, H);
 
-  // High roughness (matte asphalt) base = light grey
-  rctx.fillStyle = '#dedede';
+  // High roughness (matte asphalt) base
+  rctx.fillStyle = '#dcdcdc';
   rctx.fillRect(0, 0, W, H);
 
+  // Optional iconic faded sage-green Jakarta bike lane (jalur sepeda) on left edge (matching Street View!)
+  if (bikeLane) {
+    const laneTop = 18;
+    const laneH = Math.round(H * 0.2);
+    actx.fillStyle = 'rgba(132, 168, 146, 0.72)';
+    actx.fillRect(0, laneTop, W, laneH);
+    // Subtle worn asphalt patches showing through bike lane paint
+    for (let i = 0; i < 40; i++) {
+      const x = rng() * W;
+      const y = laneTop + rng() * laneH;
+      actx.fillStyle = 'rgba(155, 160, 165, 0.22)';
+      actx.beginPath();
+      actx.ellipse(x, y, 25 + rng() * 60, 8 + rng() * 20, 0, 0, Math.PI * 2);
+      actx.fill();
+    }
+  }
+
   // Weathered surface blotches (subtle rain/oil discoloration, wrapped seamlessly on X)
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 95; i++) {
     const x = rng() * W;
     const y = rng() * H;
     const rx = 28 + rng() * 95;
     const ry = 18 + rng() * 48;
-    const darker = rng() > 0.4;
-    const alpha = 0.03 + rng() * 0.05;
+    const darker = rng() > 0.42;
+    const alpha = 0.025 + rng() * 0.04;
     for (const ox of [-W, 0, W]) {
-      actx.fillStyle = darker ? `rgba(25,28,34,${alpha})` : `rgba(255,255,255,${alpha * 0.7})`;
+      actx.fillStyle = darker ? `rgba(25,28,34,${alpha})` : `rgba(255,255,255,${alpha * 0.65})`;
       actx.beginPath();
       actx.ellipse(x + ox, y, rx, ry, 0, 0, Math.PI * 2);
       actx.fill();
 
-      rctx.fillStyle = darker ? `rgba(140,140,140,${alpha * 2.2})` : `rgba(245,245,245,${alpha * 1.4})`;
+      rctx.fillStyle = darker ? `rgba(145,145,145,${alpha * 2.0})` : `rgba(245,245,245,${alpha * 1.4})`;
       rctx.beginPath();
       rctx.ellipse(x + ox, y, rx, ry, 0, 0, Math.PI * 2);
       rctx.fill();
     }
   }
 
-  // Subtle darker & smoother longitudinal tire-wear tracks in both driving lanes
-  const wheelTracks = [
-    H * 0.22,
-    H * 0.36,
-    H * 0.64,
-    H * 0.78,
-  ];
+  // Subtle darker & smoother longitudinal tire-wear tracks in driving lanes
+  const wheelTracks = [H * 0.34, H * 0.46, H * 0.66, H * 0.79];
   for (const ty of wheelTracks) {
-    const gradA = actx.createLinearGradient(0, ty - 28, 0, ty + 28);
+    const gradA = actx.createLinearGradient(0, ty - 26, 0, ty + 26);
     gradA.addColorStop(0, 'rgba(20,24,30,0)');
-    gradA.addColorStop(0.5, 'rgba(20,24,30,0.16)');
+    gradA.addColorStop(0.5, 'rgba(20,24,30,0.14)');
     gradA.addColorStop(1, 'rgba(20,24,30,0)');
     actx.fillStyle = gradA;
-    actx.fillRect(0, ty - 28, W, 56);
+    actx.fillRect(0, ty - 26, W, 52);
 
-    const gradR = rctx.createLinearGradient(0, ty - 26, 0, ty + 26);
-    gradR.addColorStop(0, 'rgba(110,110,110,0)');
-    gradR.addColorStop(0.5, 'rgba(110,110,110,0.45)');
-    gradR.addColorStop(1, 'rgba(110,110,110,0)');
+    const gradR = rctx.createLinearGradient(0, ty - 24, 0, ty + 24);
+    gradR.addColorStop(0, 'rgba(115,115,115,0)');
+    gradR.addColorStop(0.5, 'rgba(115,115,115,0.4)');
+    gradR.addColorStop(1, 'rgba(115,115,115,0)');
     rctx.fillStyle = gradR;
-    rctx.fillRect(0, ty - 26, W, 52);
-
-    const gradB = bctx.createLinearGradient(0, ty - 22, 0, ty + 22);
-    gradB.addColorStop(0, 'rgba(90,90,90,0)');
-    gradB.addColorStop(0.5, 'rgba(90,90,90,0.28)');
-    gradB.addColorStop(1, 'rgba(90,90,90,0)');
-    bctx.fillStyle = gradB;
-    bctx.fillRect(0, ty - 22, W, 44);
+    rctx.fillRect(0, ty - 24, W, 48);
   }
 
-  // Slight dirty edge curb darkening along V=0 and V=1
-  for (const [y0, y1] of [
-    [0, 32],
-    [H, H - 32],
-  ]) {
-    const eg = actx.createLinearGradient(0, y0, 0, y1);
-    eg.addColorStop(0, 'rgba(20,22,26,0.24)');
-    eg.addColorStop(1, 'rgba(20,22,26,0)');
-    actx.fillStyle = eg;
-    actx.fillRect(0, Math.min(y0, y1), W, 32);
-  }
-
-  // Fine mineral asphalt aggregate grain across albedo + bump + roughness
-  for (let i = 0; i < 42000; i++) {
+  // Fine mineral asphalt aggregate grain (smoother & cleaner like Street View)
+  for (let i = 0; i < 32000; i++) {
     const x = rng() * W;
     const y = rng() * H;
-    const sz = rng() > 0.86 ? 3 : rng() > 0.45 ? 2 : 1;
+    const sz = rng() > 0.9 ? 2 : 1;
     const v = rng();
     if (v > 0.66) {
-      actx.fillStyle = 'rgba(245,248,252,0.19)';
-      bctx.fillStyle = 'rgba(235,235,235,0.34)';
-    } else if (v > 0.25) {
-      actx.fillStyle = 'rgba(22,26,32,0.22)';
-      bctx.fillStyle = 'rgba(40,40,40,0.34)';
+      actx.fillStyle = 'rgba(245,248,252,0.14)';
+      bctx.fillStyle = 'rgba(225,225,225,0.28)';
+    } else if (v > 0.28) {
+      actx.fillStyle = 'rgba(22,26,32,0.15)';
+      bctx.fillStyle = 'rgba(50,50,50,0.28)';
     } else {
-      actx.fillStyle = 'rgba(130,136,144,0.16)';
-      bctx.fillStyle = 'rgba(155,155,155,0.22)';
+      actx.fillStyle = 'rgba(130,136,144,0.12)';
+      bctx.fillStyle = 'rgba(155,155,155,0.18)';
     }
     actx.fillRect(x, y, sz, sz);
     bctx.fillRect(x, y, sz, sz);
   }
 
   // Subtle tar-sealed hairline cracks
-  actx.strokeStyle = 'rgba(15,18,22,0.42)';
-  bctx.strokeStyle = 'rgba(10,10,10,0.75)';
-  rctx.strokeStyle = 'rgba(85,85,85,0.65)';
-  for (let i = 0; i < 12; i++) {
+  actx.strokeStyle = 'rgba(15,18,22,0.3)';
+  bctx.strokeStyle = 'rgba(15,15,15,0.6)';
+  for (let i = 0; i < 8; i++) {
     let x = rng() * W;
     let y = 30 + rng() * (H - 60);
-    const segs = 5 + Math.floor(rng() * 6);
-    actx.lineWidth = 1.2 + rng() * 1.4;
-    bctx.lineWidth = 2.0;
-    rctx.lineWidth = 2.5;
+    actx.lineWidth = 1.0 + rng() * 1.1;
+    bctx.lineWidth = 1.6;
     actx.beginPath();
     bctx.beginPath();
-    rctx.beginPath();
     actx.moveTo(x, y);
     bctx.moveTo(x, y);
-    rctx.moveTo(x, y);
-    for (let s = 0; s < segs; s++) {
-      x += (rng() - 0.5) * 65;
-      y += (rng() - 0.5) * 38;
+    for (let s = 0; s < 5; s++) {
+      x += (rng() - 0.5) * 60;
+      y += (rng() - 0.5) * 34;
       actx.lineTo(x, y);
       bctx.lineTo(x, y);
-      rctx.lineTo(x, y);
     }
     actx.stroke();
     bctx.stroke();
-    rctx.stroke();
   }
 
-  // Crisp solid white shoulder lines along outer edges (slightly weathered)
+  // Crisp solid white shoulder lines along outer edges
   actx.fillStyle = 'rgba(248,250,252,0.92)';
-  actx.fillRect(0, 12, W, 14);
-  actx.fillRect(0, H - 26, W, 14);
+  actx.fillRect(0, 12, W, 12);
+  actx.fillRect(0, H - 24, W, 12);
 
-  // Dashed white centerline (cleanly proportioned for 12m repeat cycle)
-  actx.fillStyle = 'rgba(248,250,252,0.88)';
-  actx.fillRect(96, H / 2 - 7, 390, 14);
-  actx.fillRect(608, H / 2 - 7, 330, 14);
-
-  // Paint wear speckles on white road markings so they look lived-in
-  for (let i = 0; i < 1800; i++) {
-    const x = rng() * W;
-    const isEdge = rng() > 0.45;
-    const y = isEdge
-      ? (rng() > 0.5 ? 12 + rng() * 14 : H - 26 + rng() * 14)
-      : H / 2 - 7 + rng() * 14;
-    actx.fillStyle = 'rgba(90,96,104,0.34)';
-    actx.fillRect(x, y, 2 + rng() * 3, 2);
+  if (bikeLane) {
+    // Dashed white separator line along right border of green bike lane
+    const sepY = 18 + Math.round(H * 0.2) - 5;
+    actx.fillStyle = 'rgba(248,250,252,0.92)';
+    for (let x = 24; x < W; x += 170) {
+      actx.fillRect(x, sepY, 96, 10);
+    }
+    // Dashed white vehicle lane divider
+    const laneY = Math.round(H * 0.58) - 5;
+    for (let x = 60; x < W; x += 256) {
+      actx.fillRect(x, laneY, 130, 10);
+    }
+  } else {
+    // Standard dashed white centerline
+    actx.fillStyle = 'rgba(248,250,252,0.88)';
+    actx.fillRect(96, H / 2 - 6, 360, 12);
+    actx.fillRect(608, H / 2 - 6, 310, 12);
   }
 
   const configure = (canvas, isColor) => {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
-    // UV.x is in meters -> repeat 1/12 means 1 texture cycle = 12 meters
     tex.repeat.set(1 / 12, 1);
     tex.anisotropy = 8;
     if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
@@ -499,6 +488,7 @@ export function buildOsmRoads(geoJson) {
   group.name = 'osm_roads_layer';
 
   const ribbonGeos = [];
+  const arterialGeos = [];
   const arrowGeos = [];
   const roadPolylines = [];
 
@@ -531,7 +521,13 @@ export function buildOsmRoads(geoJson) {
     }
 
     const ribbon = buildRoadRibbonGeometry(points, width, yOffset, color);
-    if (ribbon) ribbonGeos.push(ribbon);
+    if (ribbon) {
+      if (['primary', 'trunk', 'secondary'].includes(hw)) {
+        arterialGeos.push(ribbon);
+      } else {
+        ribbonGeos.push(ribbon);
+      }
+    }
 
     if (hw === 'busway') buswayCount++;
     if (oneway !== 0) {
@@ -551,15 +547,39 @@ export function buildOsmRoads(geoJson) {
     });
   }
 
-  // Merge ALL road ribbons into 1 single draw call
+  // 1) Merge arterial roads (Jl. Letjen Suprapto, etc.) with green Jakarta bike lane PBR texture
   let roadMesh = null;
+  if (arterialGeos.length > 0) {
+    const mergedArterial = mergeGeometries(arterialGeos, false);
+    const artTex = createOsmRoadPbrTextures({ bikeLane: true });
+    const artMat = new THREE.MeshStandardMaterial({
+      map: artTex.map,
+      bumpMap: artTex.bumpMap,
+      bumpScale: 0.12,
+      roughnessMap: artTex.roughnessMap,
+      roughness: 0.9,
+      metalness: 0.04,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const artMesh = new THREE.Mesh(mergedArterial, artMat);
+    artMesh.name = 'osm_roads_arterial_bikelane';
+    artMesh.receiveShadow = true;
+    group.add(artMesh);
+    arterialGeos.forEach((g) => g.dispose());
+  }
+
+  // 2) Merge remaining roads (residential, service, motorway, busway) into 1 draw call
   if (ribbonGeos.length > 0) {
     const mergedRoads = mergeGeometries(ribbonGeos, false);
-    const roadTextures = createOsmRoadPbrTextures();
+    const roadTextures = createOsmRoadPbrTextures({ bikeLane: false });
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTextures.map,
       bumpMap: roadTextures.bumpMap,
-      bumpScale: 0.16,
+      bumpScale: 0.14,
       roughnessMap: roadTextures.roughnessMap,
       roughness: 0.94,
       metalness: 0.04,
@@ -575,6 +595,10 @@ export function buildOsmRoads(geoJson) {
     group.add(roadMesh);
     ribbonGeos.forEach((g) => g.dispose());
   }
+
+  // 3) Attach Street View-style kanstin curbs, sidewalks, green hedges & shade trees
+  const streetDetails = buildSupraptoStreetDetails(roadPolylines);
+  group.add(streetDetails.group);
 
   // Merge ALL oneway directional arrows into 1 single draw call
   let arrowMesh = null;
