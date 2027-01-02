@@ -98,19 +98,19 @@ export function createHalteYarsi() {
   }
 
   // =========================================================================
-  // 1. PLATFORM BETON MEDIAN ISLAND (x = -29 .. +20, panjang 49 m, lebar 3.8 m)
+  // 1. PLATFORM BETON MEDIAN ISLAND (x = -32.4 .. +20.0, panjang 52.4 m, lebar 3.8 m)
   //    Terdiri dari 2 zona jelas:
-  //    - ZONA LUAR / UNPAID CONCOURSE (x = -28.8 .. -13.8): Lift & Tangga JPO + Loket
-  //    - ZONA BERBAYAR / PAID AREA (x = -13.8 .. +19.5): Gate Tap-In + Area Tunggu + Pintu BRT
+  //    - ZONA LUAR / UNPAID CONCOURSE (x = -32.4 .. -13.8): Lift Disabilitas (barat) & Tangga JPO (timur) + Loket
+  //    - ZONA BERBAYAR / PAID AREA (x = -13.8 .. +19.8): Gate Tap-In + Area Tunggu + Pintu BRT
   // =========================================================================
-  box(49.5, 1.15, 3.8, concrete, -4.5, 0.425, 0); // fondasi menapak kuat ke y = -0.15
+  box(52.4, 1.15, 3.8, concrete, -6.2, 0.425, 0); // fondasi menapak kuat ke y = -0.15
   // Lantai ubin lebih terang di atas peron
-  box(48.2, 0.03, 3.24, tileFloor, -4.5, 1.01, 0);
+  box(51.2, 0.03, 3.24, tileFloor, -6.2, 1.01, 0);
   // Lantai aksen biru muda khusus di area luar / unpaid concourse sebelum gate
-  box(13.2, 0.035, 3.2, std(0xcbd5e1, { roughness: 0.65 }), -20.5, 1.012, 0);
+  box(17.8, 0.035, 3.2, std(0xcbd5e1, { roughness: 0.65 }), -23.0, 1.012, 0);
   // Strip bumper gelap & garis kuning taktil di kedua sisi busway
   for (const s of [-1, 1]) {
-    box(49.5, 0.16, 0.12, dark, -4.5, 0.94, s * 1.92);
+    box(52.4, 0.16, 0.12, dark, -6.2, 0.94, s * 1.92);
     // Garis kuning taktil hanya di area tunggu berbayar
     box(33.0, 0.025, 0.16, yellow, 3.0, 1.015, s * 1.72);
   }
@@ -118,39 +118,36 @@ export function createHalteYarsi() {
   // =========================================================================
   // 2. ATAP UTAMA MELAYANG MODERN & ENDCAP KANAN BERSIH (TANPA TANGGA TERTUTUP!)
   // =========================================================================
-  // Atap utama berhenti rapi di x = -21.2 (SEBELUM jembatan JPO & menara lift x = -27!)
-  // sehingga jalur JPO, shaft lift, dan kepala tangga turun sepenuhnya terbuka & lega.
+  // Atap utama berhenti rapi di x = -21.0 (SEBELUM jembatan JPO x = -27 & Lift x = -30.6!)
   slab(
     [
-      [-21.2, 7.0],
+      [-21.0, 7.0],
       [18.8, 7.45],
       [21.4, 7.9, 21.6, 7.45],
       [21.4, 8.6],
       [18.8, 8.85],
-      [-21.2, 8.4],
+      [-21.0, 8.4],
     ],
     5.6,
     white,
     -2.8,
     0.2,
   );
-  // Plafon LED hangat hanya di bawah atap utama (mulai x = -20.8 .. +19.2)
-  box(40.0, 0.12, 3.2, glow, -0.8, 6.82, 0);
+  // Plafon LED hangat hanya di bawah atap utama (mulai x = -20.6 .. +19.2)
+  box(39.8, 0.12, 3.2, glow, -0.7, 6.82, 0);
   // Lis biru & cyan khas TransJakarta di fascia atap kedua sisi (mengikuti atap utama)
   for (const s of [-1, 1]) {
-    box(41.8, 0.24, 0.1, blue, -0.4, 7.22, s * 2.86);
-    box(41.8, 0.08, 0.11, cyan, -0.4, 7.04, s * 2.86);
+    box(41.6, 0.24, 0.1, blue, -0.3, 7.22, s * 2.86);
+    box(41.6, 0.08, 0.11, cyan, -0.3, 7.04, s * 2.86);
   }
 
   // Dinding kaca lengkung bersih di ujung kanan (x = +19.8) — tidak ada lagi tangga menabrak tembok!
   box(0.45, 5.9, 3.6, white, 19.6, 3.95, 0);
   box(0.5, 3.4, 2.7, glass, 19.6, 4.1, 0);
   box(0.52, 0.9, 3.62, blue, 19.6, 1.45, 0);
-  // Sirip louver tipis horizontal di bagian ujung kanan agar rapi & modern
   for (let i = 0; i < 4; i++) {
     box(0.65, 0.12, 3.7, white, 19.95, 5.45 + i * 0.42, 0);
   }
-  // Papan nama "Halte YARSI" besar di ujung kanan menghadap lalu lintas datang
   const endSignMat = makeSignMesh('HALTE YARSI', 3.4, 1.0, {
     bg: '#1450a3',
     fg: '#ffffff',
@@ -160,50 +157,61 @@ export function createHalteYarsi() {
   endSign.rotation.y = Math.PI / 2;
 
   // =========================================================================
-  // 3. ZONA LUAR / UNPAID CONCOURSE (x = -28.8 .. -14.0):
-  //    Lift Shaft Bersih + Tangga Turun dari JPO (tidak masuk ke dalam gate!)
+  // 3. ZONA LUAR / UNPAID CONCOURSE (x = -32.4 .. -14.0):
+  //    2 SARANA TERPISAH & LEGA dari JPO ke Halte:
+  //    (A) LIFT DISABILITAS di sisi BARAT JPO (x = -30.6) -> terpisah dari lorong JPO!
+  //    (B) TANGGA TURUN KE HALTE di sisi TIMUR JPO (x = -24.8 .. -16.6) -> terbuka lega!
   // =========================================================================
-  const LIFT_X = -27.0;
-  // 4 kolom baja sudut menara lift
+  const LIFT_X = -30.6;
+  // 4 kolom baja sudut menara lift disabilitas (di sisi barat jembatan JPO, tidak menghalangi JPO!)
   [
-    [LIFT_X - 1.45, -1.45],
-    [LIFT_X + 1.45, -1.45],
-    [LIFT_X - 1.45, 1.45],
-    [LIFT_X + 1.45, 1.45],
-  ].forEach(([x, z]) => box(0.24, 10.6, 0.24, dark, x, 5.3, z));
+    [LIFT_X - 1.35, -1.35],
+    [LIFT_X + 1.35, -1.35],
+    [LIFT_X - 1.35, 1.35],
+    [LIFT_X + 1.35, 1.35],
+  ].forEach(([x, z]) => box(0.22, 10.6, 0.22, dark, x, 5.3, z));
 
-  // Dinding kaca shaft lift menerus & bersih (TANPA slab putih melayang di tengah!)
-  box(2.72, 9.2, 2.72, glass, LIFT_X, 5.65, 0);
-  // Kabin lift stainless steel terlihat di dalam shaft
-  box(2.15, 2.35, 2.15, chrome, LIFT_X, 2.25, 0);
-  // Pintu lift stainless di lantai platform (y=1.0) & lantai JPO (y=6.6)
+  // Dinding kaca shaft lift menerus & bersih + kabin stainless steel
+  box(2.55, 9.2, 2.55, glass, LIFT_X, 5.65, 0);
+  box(1.95, 2.35, 1.95, chrome, LIFT_X, 2.25, 0);
+  // Pintu lift stainless menghadap TIMUR (+X) ke arah lobby JPO (y=6.6) & lobby bawah (y=1.0)
   for (const ly of [2.12, 7.72]) {
-    box(0.08, 2.2, 1.25, chrome, LIFT_X + 1.44, ly, 0);
-    box(0.09, 2.2, 0.04, dark, LIFT_X + 1.46, ly, 0);
-    // Lampu indikator lantai hijau
-    box(0.1, 0.14, 0.42, dark, LIFT_X + 1.47, ly + 1.22, 0);
-    box(0.11, 0.08, 0.14, greenLed, LIFT_X + 1.48, ly + 1.22, 0);
+    box(0.08, 2.2, 1.25, chrome, LIFT_X + 1.34, ly, 0);
+    box(0.09, 2.2, 0.04, dark, LIFT_X + 1.36, ly, 0);
+    box(0.1, 0.14, 0.42, dark, LIFT_X + 1.37, ly + 1.22, 0);
+    box(0.11, 0.08, 0.14, greenLed, LIFT_X + 1.38, ly + 1.22, 0);
   }
-  // Atap penutup menara lift + papan "LIFT" yang jelas di kedua sisi menghadap jalan
-  box(3.35, 0.38, 3.35, white, LIFT_X, 10.75, 0);
-  box(3.45, 0.28, 3.45, blue, LIFT_X, 10.52, 0);
-  const liftSignMat = makeSignMesh('LIFT HALTE', 2.4, 0.56, {
+  // Atap menara lift + papan "LIFT DISABILITAS" yang jelas di kedua sisi
+  box(3.15, 0.36, 3.15, white, LIFT_X, 10.75, 0);
+  box(3.25, 0.28, 3.25, blue, LIFT_X, 10.52, 0);
+  const liftSignMat = makeSignMesh('LIFT DISABILITAS', 2.8, 0.56, {
     bg: '#1450a3',
     fg: '#ffffff',
+    sub: 'PRIORITAS · KURSI RODA',
   });
   for (const s of [-1, 1]) {
-    const ls = add(new THREE.PlaneGeometry(2.2, 0.5), liftSignMat, LIFT_X, 10.05, s * 1.6);
+    const ls = add(new THREE.PlaneGeometry(2.6, 0.54), liftSignMat, LIFT_X, 9.95, s * 1.48);
     if (s < 0) ls.rotation.y = Math.PI;
   }
 
-  // Tangga turun RESMI dari dek JPO (x = -25.4, y = 6.6) → Lobby Luar Halte (x = -17.0, y = 1.0)
-  // Berhenti SEBELUM gate pembayaran (x = -13.8), sehingga penumpang WAJIB tap-in dulu!
-  const STAIR_TOP_X = -25.4;
-  const STAIR_BOT_X = -17.0;
+  // Bordes hubung atas (y = 6.6 m) antara Lift Disabilitas (x = -29.2), JPO (x = -27.0), dan Kepala Tangga (x = -24.8)
+  box(4.6, 0.34, 3.4, concrete, -27.0, 6.6, 0);
+  // Atap peneduh bordes hubung atas
+  box(4.8, 0.22, 3.6, white, -27.0, 9.45, 0);
+  box(2.0, 0.08, 2.4, glow, -27.0, 9.3, 0);
+  // 2 kolom penyangga bordes hubung di tepi barat/timur jalur JPO
+  for (const sz of [-1.55, 1.55]) {
+    box(0.2, 5.6, 0.2, steel, -25.1, 3.8, sz);
+  }
+
+  // Tangga turun RESMI dari sisi TIMUR bordes JPO (x = -24.8, y = 6.6) → Lobby Luar Halte (x = -16.6, y = 1.0)
+  // Terpisah 5.8 m dari lift & berhenti SEBELUM gate pembayaran (x = -13.8)!
+  const STAIR_TOP_X = -24.8;
+  const STAIR_BOT_X = -16.6;
   const STAIR_TOP_Y = 6.6;
   const STAIR_BOT_Y = 1.0;
   const STAIR_STEPS = 18;
-  const STAIR_W = 2.1;
+  const STAIR_W = 2.2;
 
   for (let i = 0; i < STAIR_STEPS; i++) {
     const t = i / (STAIR_STEPS - 1);
@@ -211,7 +219,6 @@ export function createHalteYarsi() {
     const sy = STAIR_TOP_Y + (STAIR_BOT_Y - STAIR_TOP_Y) * t;
     box(0.54, 0.22, STAIR_W, concrete, sx, sy, 0);
   }
-  // Stringer baja & railing kaca rapi di kedua sisi tangga turun JPO
   const dxStair = STAIR_BOT_X - STAIR_TOP_X;
   const dyStair = STAIR_BOT_Y - STAIR_TOP_Y;
   const stairLen = Math.hypot(dxStair, dyStair);
@@ -228,11 +235,10 @@ export function createHalteYarsi() {
     handrail.rotation.z = stairAng;
   }
 
-  // Kanopi miring kaca & baja tipis di atas kepala tangga (x = -25.6 .. -21.0)
-  // Menghubungkan atap JPO (y = 9.45) dengan atap utama halte (y = 7.45) tanpa menutup pandangan!
-  const canopyTopX = -25.6;
-  const canopyTopY = 9.35;
-  const canopyBotX = -21.0;
+  // Kanopi miring tipis di atas kepala tangga (x = -24.8 .. -20.8) menghubungkan bordes JPO ke atap halte
+  const canopyTopX = -24.8;
+  const canopyTopY = 9.38;
+  const canopyBotX = -20.8;
   const canopyBotY = 7.45;
   const cDx = canopyBotX - canopyTopX;
   const cDy = canopyBotY - canopyTopY;
@@ -240,21 +246,20 @@ export function createHalteYarsi() {
   const cAng = Math.atan2(cDy, cDx);
   const cMidX = (canopyTopX + canopyBotX) / 2;
   const cMidY = (canopyTopY + canopyBotY) / 2;
-  const cRoof = box(cLen, 0.16, 2.75, white, cMidX, cMidY, 0);
+  const cRoof = box(cLen, 0.16, 2.85, white, cMidX, cMidY, 0);
   cRoof.rotation.z = cAng;
-  const cTrim = box(cLen, 0.06, 2.82, cyan, cMidX, cMidY - 0.08, 0);
+  const cTrim = box(cLen, 0.06, 2.92, cyan, cMidX, cMidY - 0.08, 0);
   cTrim.rotation.z = cAng;
-  // 2 tiang penyangga tipis dari tepi tangga ke kanopi miring
-  for (const sz of [-1.22, 1.22]) {
-    box(0.09, 2.65, 0.09, steel, -25.45, 7.98, sz);
-    box(0.09, 2.35, 0.09, steel, -21.2, 5.95, sz);
+  for (const sz of [-1.25, 1.25]) {
+    box(0.09, 2.55, 0.09, steel, -24.75, 8.0, sz);
+    box(0.09, 2.35, 0.09, steel, -21.0, 5.95, sz);
   }
 
-  // Pagar kaca pengaman di kedua sisi AREA LUAR (x = -25.4 .. -14.0) agar tidak ada yang nyebrang ke jalur bus
+  // Pagar kaca pengaman di kedua sisi AREA LUAR (x = -32.0 .. -14.0)
   for (const s of [-1, 1]) {
-    box(11.6, 1.35, 0.08, glass, -19.8, 1.68, s * 1.82);
-    box(11.6, 0.09, 0.12, dark, -19.8, 2.38, s * 1.82);
-    box(11.6, 0.12, 0.12, steel, -19.8, 1.08, s * 1.82);
+    box(18.0, 1.35, 0.08, glass, -23.0, 1.68, s * 1.82);
+    box(18.0, 0.09, 0.12, dark, -23.0, 2.38, s * 1.82);
+    box(18.0, 0.12, 0.12, steel, -23.0, 1.08, s * 1.82);
   }
 
   // =========================================================================
@@ -385,12 +390,24 @@ export function createHalteYarsi() {
   box(3.2, 0.22, JPO_TOTAL_LEN + 0.6, white, JPO_X, JPO_Y + 2.85, JPO_CENTER_Z);
   box(1.1, 0.08, JPO_TOTAL_LEN - 2, glow, JPO_X, JPO_Y + 2.7, JPO_CENTER_Z);
 
-  // Rangka truss baja, railing kaca & tiang sisi JPO
+  // Rangka truss baja, railing kaca & tiang sisi JPO — terbuka di tengah (z = -1.8 .. +1.8)
+  // agar akses ke Lift Disabilitas (barat) & Tangga Turun Halte (timur) 100% bebas hambatan!
+  const jpoSegments = [
+    { z0: JPO_Z_SOUTH, z1: -1.8 },
+    { z0: 1.8, z1: JPO_Z_NORTH },
+  ];
+  for (const seg of jpoSegments) {
+    const segLen = seg.z1 - seg.z0;
+    const segMid = (seg.z0 + seg.z1) / 2;
+    for (const sx of [-1.42, 1.42]) {
+      box(0.12, 0.14, segLen, steel, JPO_X + sx, JPO_Y + 1.2, segMid);
+      box(0.1, 0.12, segLen, blue, JPO_X + sx, JPO_Y + 2.68, segMid);
+      box(0.05, 1.15, segLen, glass, JPO_X + sx, JPO_Y + 0.72, segMid);
+    }
+  }
   for (const sx of [-1.42, 1.42]) {
-    box(0.12, 0.14, JPO_TOTAL_LEN, steel, JPO_X + sx, JPO_Y + 1.2, JPO_CENTER_Z);
-    box(0.1, 0.12, JPO_TOTAL_LEN, blue, JPO_X + sx, JPO_Y + 2.68, JPO_CENTER_Z);
-    box(0.05, 1.15, JPO_TOTAL_LEN, glass, JPO_X + sx, JPO_Y + 0.72, JPO_CENTER_Z);
     for (let z = JPO_Z_SOUTH; z <= JPO_Z_NORTH; z += 3.0) {
+      if (Math.abs(z) < 1.6) continue;
       box(0.12, 2.85, 0.12, steel, JPO_X + sx, JPO_Y + 1.42, z);
     }
   }
@@ -408,42 +425,97 @@ export function createHalteYarsi() {
     bWest.rotation.y = -Math.PI / 2;
   }
 
-  // Menara tangga JPO turun sampai trotoar (y = 0) di kedua ujung Jl. Letjen Suprapto
+  const portalSignMat = makeSignMesh('JPO HALTE YARSI', 2.2, 0.48, {
+    bg: '#1450a3',
+    fg: '#ffffff',
+  });
+
+  // Tangga JPO modern bergaya Jakarta di trotoar kedua sisi Jl. Letjen Suprapto:
+  // - Tangga lurus 2 segmen (dengan bordes tengah y = 3.3 m) + railing kaca + kanopi modern
+  // - Dilengkapi pelebaran trotoar plaza (lebar 5.4 m) sehingga pejalan kaki tetap punya jalur 3.0 m yang lega!
   function buildJpoStairTower(endZ) {
     const tGroup = new THREE.Group();
     tGroup.position.set(JPO_X, 0, endZ);
+    // Sisi luar menjauh dari jalan raya agar jalur pejalan kaki tetap lega di tepi trotoar
+    const outSign = endZ > 0 ? 1 : -1;
+    const stairZ = outSign * 0.95; // tangga di sisi luar plaza
+    const STAIR_W = 1.85;
 
+    // 1. Pelebaran plaza trotoar ubin + jalur taktil kuning di sisi jalan agar pejalan kaki sangat nyaman
+    box(17.5, 0.18, 5.4, tileFloor, 6.2, 0.08, outSign * 0.4, tGroup);
+    box(17.5, 0.02, 0.34, yellow, 6.2, 0.18, -outSign * 1.45, tGroup);
+
+    // 2. Menara bordes atas (x = 0, y = 6.6 m) dengan 4 kolom baja ramping
     for (const px of [-1.45, 1.45]) {
       for (const pz of [-1.45, 1.45]) {
-        box(0.3, JPO_Y + 2.9, 0.3, steel, px, (JPO_Y + 2.9) / 2, pz, tGroup);
+        box(0.24, JPO_Y + 2.9, 0.24, steel, px, (JPO_Y + 2.9) / 2, pz, tGroup);
       }
     }
-    box(3.4, 0.3, 3.4, concrete, 0, JPO_Y, 0, tGroup);
-    box(3.8, 0.24, 3.8, white, 0, JPO_Y + 2.85, 0, tGroup);
+    box(3.4, 0.32, 3.4, concrete, 0, JPO_Y, 0, tGroup);
+    box(3.8, 0.22, 3.8, white, 0, JPO_Y + 2.85, 0, tGroup);
+    box(3.86, 0.08, 3.86, blue, 0, JPO_Y + 2.74, 0, tGroup);
+    // Pagar kaca pengaman bordes atas (sisi belakang & sisi luar)
+    box(0.06, 1.15, 3.2, glass, -1.55, JPO_Y + 0.72, 0, tGroup);
+    box(0.1, 0.08, 3.2, dark, -1.55, JPO_Y + 1.32, 0, tGroup);
+    box(3.2, 1.15, 0.06, glass, 0, JPO_Y + 0.72, outSign * 1.55, tGroup);
+    box(3.2, 0.08, 0.1, dark, 0, JPO_Y + 1.32, outSign * 1.55, tGroup);
 
-    // Bordes tengah (y = 3.3 m)
-    box(2.8, 0.26, 3.2, concrete, 6.2, 3.3, 0, tGroup);
-    for (const px of [4.9, 7.5]) {
-      for (const pz of [-1.4, 1.4]) {
-        box(0.24, 3.3, 0.24, steel, px, 1.65, pz, tGroup);
+    // Helper pembuat segmen tangga lurus yang rapi (stringer, anak tangga, nosing kuning, railing kaca, kanopi)
+    function addFlight(x0, y0, x1, y1, steps) {
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      const mx = (x0 + x1) / 2;
+      const my = (y0 + y1) / 2;
+
+      for (let i = 0; i < steps; i++) {
+        const f = i / (steps - 1);
+        const sx = x0 + dx * f;
+        const sy = y0 + dy * f;
+        box(0.46, 0.2, STAIR_W, concrete, sx, sy, stairZ, tGroup);
+        box(0.06, 0.02, STAIR_W - 0.08, yellow, sx + 0.19, sy + 0.105, stairZ, tGroup);
       }
+
+      // Stringer baja & railing kaca rapi di kedua sisi tangga
+      for (const ds of [-STAIR_W / 2 - 0.05, STAIR_W / 2 + 0.05]) {
+        const str = box(len, 0.26, 0.1, steel, mx, my - 0.1, stairZ + ds, tGroup);
+        str.rotation.z = ang;
+        const rg = box(len, 0.92, 0.05, glass, mx, my + 0.54, stairZ + ds, tGroup);
+        rg.rotation.z = ang;
+        const hr = box(len, 0.07, 0.08, dark, mx, my + 1.0, stairZ + ds, tGroup);
+        hr.rotation.z = ang;
+      }
+
+      // Kanopi miring putih berlist cyan pelindung hujan di atas tangga
+      const roof = box(len + 0.4, 0.14, STAIR_W + 0.7, white, mx, my + 2.75, stairZ, tGroup);
+      roof.rotation.z = ang;
+      const trim = box(len + 0.44, 0.06, STAIR_W + 0.74, cyan, mx, my + 2.66, stairZ, tGroup);
+      trim.rotation.z = ang;
     }
 
-    const steps1 = 12;
-    for (let i = 0; i < steps1; i++) {
-      const f = i / steps1;
-      box(0.36, 0.26, 1.35, concrete, 1.55 + f * 3.5, 6.45 - f * 3.15, -0.75, tGroup);
-    }
-    const r1 = box(4.8, 0.9, 0.08, dark, 3.3, 5.35, -1.42, tGroup);
-    r1.rotation.z = -0.72;
+    // Flight 1 (Atas): x = 1.65 → 6.25, y = 6.5 → 3.35
+    addFlight(1.65, 6.5, 6.25, 3.35, 11);
 
-    const steps2 = 12;
-    for (let i = 0; i < steps2; i++) {
-      const f = i / steps2;
-      box(0.36, 0.26, 1.35, concrete, 4.95 - f * 3.5, 3.15 - f * 3.0, 0.75, tGroup);
+    // Bordes istirahat tengah (x = 6.4 .. 8.3, y = 3.3 m) + 2 kolom penyangga ramping
+    box(2.1, 0.26, STAIR_W + 0.2, concrete, 7.35, 3.3, stairZ, tGroup);
+    box(2.3, 0.16, STAIR_W + 0.7, white, 7.35, 6.05, stairZ, tGroup);
+    for (const ds of [-STAIR_W / 2 - 0.04, STAIR_W / 2 + 0.04]) {
+      box(0.18, 6.0, 0.18, steel, 7.35, 3.0, stairZ + ds, tGroup);
+      box(2.0, 0.95, 0.05, glass, 7.35, 3.85, stairZ + ds, tGroup);
+      box(2.0, 0.07, 0.08, dark, 7.35, 4.35, stairZ + ds, tGroup);
     }
-    const r2 = box(4.8, 0.9, 0.08, dark, 3.2, 2.15, 1.42, tGroup);
-    r2.rotation.z = 0.72;
+
+    // Flight 2 (Bawah): x = 8.45 → 13.05, y = 3.25 → 0.22
+    addFlight(8.45, 3.25, 13.05, 0.22, 11);
+
+    // Portal masuk modern di kaki tangga (x = 13.35) dengan papan "JPO HALTE YARSI"
+    for (const ds of [-STAIR_W / 2 - 0.06, STAIR_W / 2 + 0.06]) {
+      box(0.18, 2.95, 0.18, steel, 13.35, 1.55, stairZ + ds, tGroup);
+    }
+    const header = box(0.24, 0.52, STAIR_W + 0.34, blue, 13.35, 2.95, stairZ, tGroup);
+    const pSign = add(new THREE.PlaneGeometry(STAIR_W + 0.1, 0.44), portalSignMat, 0.13, 0, 0, header);
+    pSign.rotation.y = Math.PI / 2;
 
     H.add(tGroup);
   }

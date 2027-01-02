@@ -388,11 +388,11 @@ function roadside(roads) {
         const q = at(p, side * (half + 0.15));
         if (!covered(q.x, q.z, r.id, 0.2)) kerbs.push({ ...q, y: 0.12, rot, color });
       }
-      // Trotoar di sisi kiri (sisi luar, lalu lintas Indonesia) + guiding block kuning
-      const s = at(p, -(half + 1.3));
-      if (!covered(s.x, s.z, r.id, 1)) {
-        walks.push({ ...s, y: 0.08, rot, color: n % 3 ? '#b5b1a8' : '#a8a49c' });
-        const tac = at(p, -(half + 0.92));
+      // Trotoar lebar (3.6 m) di sisi kiri (sisi luar, lalu lintas Indonesia) + guiding block kuning
+      const s = at(p, -(half + 2.1));
+      if (!covered(s.x, s.z, r.id, 1.3)) {
+        walks.push({ ...s, y: 0.08, rot, color: n % 3 ? '#b8b4ab' : '#aca8a0' });
+        const tac = at(p, -(half + 1.15));
         tactiles.push({ ...tac, y: 0.168, rot, color: '#eab308' });
       }
       // Semak median rendah di sisi kanan (tengah jalan protokol seperti foto Street View)
@@ -412,21 +412,26 @@ function roadside(roads) {
       }
     });
 
+    // Zona bebas pohon & tiang PJU di sekitar kedua tangga JPO Halte YARSI
+    const nearJpoStairs = (x, z) =>
+      Math.hypot(x - -130, z - 349) < 15.5 || Math.hypot(x - -152, z - 304) < 15.5;
+
     // Tiang lampu jalan PJU tiap 28m di tepi jalan protokol
     walk(pts, 28, (p) => {
       const q = at(p, -(half + 0.55));
-      if (!covered(q.x, q.z, r.id, 0.8)) {
+      if (!covered(q.x, q.z, r.id, 0.8) && !nearJpoStairs(q.x, q.z)) {
         const lampRot = Math.atan2(p.rx, p.rz);
         lamps.push({ ...q, y: 0.12, rot: lampRot, color: '#8f97a3' });
       }
     });
 
     walk(pts, 11, (p) => {
-      for (const side of [-(half + 2.5), half + 1.45]) {
+      for (const side of [-(half + 4.1), half + 1.45]) {
         const q = at(p, side);
         if (covered(q.x, q.z, r.id, 1.1)) continue;
-        // Jangan tanam pohon persis di dalam gedung kampus YARSI
+        // Jangan tanam pohon di dalam gedung kampus YARSI atau menabrak tangga JPO Halte YARSI
         if (Math.hypot(q.x - -135, q.z - 398) < 42) continue;
+        if (nearJpoStairs(q.x, q.z)) continue;
 
         const s = 0.82 + rng() * 0.48;
         const rot = rng() * Math.PI * 2;
@@ -457,7 +462,7 @@ function roadside(roads) {
 
   const out = [];
   if (kerbs.length) out.push(instanced('kerbs', new THREE.BoxGeometry(1, 0.24, 0.3), kerbs, { shadow: false }));
-  if (walks.length) out.push(instanced('sidewalks', new THREE.BoxGeometry(1.05, 0.16, 2), walks, { shadow: false }));
+  if (walks.length) out.push(instanced('sidewalks', new THREE.BoxGeometry(1.05, 0.16, 3.6), walks, { shadow: false }));
   if (tactiles.length) out.push(instanced('tactiles', new THREE.BoxGeometry(1.02, 0.02, 0.32), tactiles, { shadow: false, roughness: 0.78 }));
   if (hedges.length) out.push(instanced('hedges', new THREE.BoxGeometry(1, 0.85, 1), hedges, { shadow: false, roughness: 0.95 }));
   if (lamps.length) out.push(instanced('street_lamps', buildStreetLampGeo(), lamps, { shadow: false, roughness: 0.5 }));
