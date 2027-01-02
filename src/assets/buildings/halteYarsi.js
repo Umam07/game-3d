@@ -118,27 +118,28 @@ export function createHalteYarsi() {
   // =========================================================================
   // 2. ATAP UTAMA MELAYANG MODERN & ENDCAP KANAN BERSIH (TANPA TANGGA TERTUTUP!)
   // =========================================================================
-  // Atap utama membentang mulus dari menara lift (-28.8) hingga ujung kanan (+20.5)
+  // Atap utama berhenti rapi di x = -21.2 (SEBELUM jembatan JPO & menara lift x = -27!)
+  // sehingga jalur JPO, shaft lift, dan kepala tangga turun sepenuhnya terbuka & lega.
   slab(
     [
-      [-28.5, 7.0],
+      [-21.2, 7.0],
       [18.8, 7.45],
       [21.4, 7.9, 21.6, 7.45],
       [21.4, 8.6],
       [18.8, 8.85],
-      [-28.5, 8.4],
+      [-21.2, 8.4],
     ],
     5.6,
     white,
     -2.8,
     0.2,
   );
-  // Plafon LED hangat di bawah atap
-  box(45.5, 0.12, 3.2, glow, -4.5, 6.82, 0);
-  // Lis biru & cyan khas TransJakarta di fascia atap kedua sisi
+  // Plafon LED hangat hanya di bawah atap utama (mulai x = -20.8 .. +19.2)
+  box(40.0, 0.12, 3.2, glow, -0.8, 6.82, 0);
+  // Lis biru & cyan khas TransJakarta di fascia atap kedua sisi (mengikuti atap utama)
   for (const s of [-1, 1]) {
-    box(47.2, 0.24, 0.1, blue, -4.2, 7.22, s * 2.86);
-    box(47.2, 0.08, 0.11, cyan, -4.2, 7.04, s * 2.86);
+    box(41.8, 0.24, 0.1, blue, -0.4, 7.22, s * 2.86);
+    box(41.8, 0.08, 0.11, cyan, -0.4, 7.04, s * 2.86);
   }
 
   // Dinding kaca lengkung bersih di ujung kanan (x = +19.8) — tidak ada lagi tangga menabrak tembok!
@@ -183,9 +184,17 @@ export function createHalteYarsi() {
     box(0.1, 0.14, 0.42, dark, LIFT_X + 1.47, ly + 1.22, 0);
     box(0.11, 0.08, 0.14, greenLed, LIFT_X + 1.48, ly + 1.22, 0);
   }
-  // Atap penutup menara lift
+  // Atap penutup menara lift + papan "LIFT" yang jelas di kedua sisi menghadap jalan
   box(3.35, 0.38, 3.35, white, LIFT_X, 10.75, 0);
   box(3.45, 0.28, 3.45, blue, LIFT_X, 10.52, 0);
+  const liftSignMat = makeSignMesh('LIFT HALTE', 2.4, 0.56, {
+    bg: '#1450a3',
+    fg: '#ffffff',
+  });
+  for (const s of [-1, 1]) {
+    const ls = add(new THREE.PlaneGeometry(2.2, 0.5), liftSignMat, LIFT_X, 10.05, s * 1.6);
+    if (s < 0) ls.rotation.y = Math.PI;
+  }
 
   // Tangga turun RESMI dari dek JPO (x = -25.4, y = 6.6) → Lobby Luar Halte (x = -17.0, y = 1.0)
   // Berhenti SEBELUM gate pembayaran (x = -13.8), sehingga penumpang WAJIB tap-in dulu!
@@ -217,6 +226,28 @@ export function createHalteYarsi() {
     railGlass.rotation.z = stairAng;
     const handrail = box(stairLen, 0.07, 0.08, dark, stairMidX, stairMidY + 1.02, sz);
     handrail.rotation.z = stairAng;
+  }
+
+  // Kanopi miring kaca & baja tipis di atas kepala tangga (x = -25.6 .. -21.0)
+  // Menghubungkan atap JPO (y = 9.45) dengan atap utama halte (y = 7.45) tanpa menutup pandangan!
+  const canopyTopX = -25.6;
+  const canopyTopY = 9.35;
+  const canopyBotX = -21.0;
+  const canopyBotY = 7.45;
+  const cDx = canopyBotX - canopyTopX;
+  const cDy = canopyBotY - canopyTopY;
+  const cLen = Math.hypot(cDx, cDy);
+  const cAng = Math.atan2(cDy, cDx);
+  const cMidX = (canopyTopX + canopyBotX) / 2;
+  const cMidY = (canopyTopY + canopyBotY) / 2;
+  const cRoof = box(cLen, 0.16, 2.75, white, cMidX, cMidY, 0);
+  cRoof.rotation.z = cAng;
+  const cTrim = box(cLen, 0.06, 2.82, cyan, cMidX, cMidY - 0.08, 0);
+  cTrim.rotation.z = cAng;
+  // 2 tiang penyangga tipis dari tepi tangga ke kanopi miring
+  for (const sz of [-1.22, 1.22]) {
+    box(0.09, 2.65, 0.09, steel, -25.45, 7.98, sz);
+    box(0.09, 2.35, 0.09, steel, -21.2, 5.95, sz);
   }
 
   // Pagar kaca pengaman di kedua sisi AREA LUAR (x = -25.4 .. -14.0) agar tidak ada yang nyebrang ke jalur bus
