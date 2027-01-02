@@ -657,151 +657,573 @@ export function createCityCar({ color = 0xbdb6a6, includeWheels = true } = {}) {
   return bake(g, 'veh_mobil');
 }
 
-function makeBusSign(text) {
+// === Authentic TransJakarta Electric Bus Livery Textures (cached once) ===
+let cachedBusMats = null;
+
+function drawTjLogo(ctx, x, y, r = 14) {
+  ctx.save();
+  ctx.fillStyle = '#0d56a6';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = r * 0.24;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.45, y + r * 0.15);
+  ctx.quadraticCurveTo(x - r * 0.1, y - r * 0.55, x + r * 0.15, y);
+  ctx.quadraticCurveTo(x + r * 0.35, y + r * 0.45, x + r * 0.5, y - r * 0.2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function makeBusSideTexture(isHalteSide) {
+  const W = 1024;
+  const H = 320;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 80;
+  c.width = W;
+  c.height = H;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#05070c';
-  ctx.fillRect(0, 0, 512, 80);
-  ctx.fillStyle = '#ffb21a';
-  ctx.font = 'bold 32px ui-monospace, monospace';
+
+  // Helper: map normalized longitudinal coordinate t (0 = REAR -6.02m, 1 = FRONT +6.02m)
+  // On -X (halte side, PlaneGeometry rotatedY(-PI/2)): u=0 is REAR, u=1 is FRONT -> x = t * W
+  // On +X (street side, PlaneGeometry rotatedY(+PI/2)): u=0 is FRONT, u=1 is REAR -> x = (1 - t) * W
+  const fx = (t) => (isHalteSide ? t * W : (1 - t) * W);
+  const frect = (t0, t1, y, h) => {
+    const x0 = fx(t0);
+    const x1 = fx(t1);
+    ctx.fillRect(Math.min(x0, x1), y, Math.abs(x1 - x0), h);
+  };
+
+  // 1. Base crisp white body
+  ctx.fillStyle = '#f3f5f8';
+  ctx.fillRect(0, 0, W, H);
+
+  // 2. Top roof strip (white middle, deep blue front & rear caps)
+  ctx.fillStyle = '#0f52a3';
+  frect(0, 0.28, 0, 22);
+  frect(0.78, 1.0, 0, 22);
+
+  // 3. Rear blue engine quarter (t: 0 .. 0.285)
+  ctx.fillStyle = '#0f52a3';
+  frect(0, 0.285, 148, H - 148);
+
+  // 4. Front diagonal blue fascia (like Electric Bus photo!)
+  ctx.fillStyle = '#0f52a3';
+  ctx.beginPath();
+  ctx.moveTo(fx(1.0), 148);
+  ctx.lineTo(fx(1.0), H);
+  ctx.lineTo(fx(0.855), H);
+  ctx.lineTo(fx(0.795), 148);
+  ctx.closePath();
+  ctx.fill();
+
+  // 5. Upper black panoramic window band
+  ctx.fillStyle = '#0d141f';
+  ctx.fillRect(8, 20, W - 16, 134);
+
+  // Individual tinted glass panes with subtle sky reflection gradient
+  const winGrad = ctx.createLinearGradient(0, 26, 0, 148);
+  winGrad.addColorStop(0, '#364b63');
+  winGrad.addColorStop(0.35, '#1d2b3b');
+  winGrad.addColorStop(1, '#101824');
+
+  const panes = [
+    [0.02, 0.135],
+    [0.148, 0.273],
+    [0.287, 0.416],
+    [0.43, 0.558],
+    [0.572, 0.697],
+    [0.711, 0.83],
+    [0.844, 0.975],
+  ];
+  for (const [t0, t1] of panes) {
+    ctx.fillStyle = winGrad;
+    frect(t0, t1, 28, 118);
+  }
+
+  // 6. BRT Double Folding Doors on Halte side (-X)
+  if (isHalteSide) {
+    for (const [d0, d1] of [
+      [0.31, 0.415],
+      [0.635, 0.74],
+    ]) {
+      ctx.fillStyle = '#11161f';
+      frect(d0, d1, 24, 262);
+      const mid = (d0 + d1) / 2;
+      ctx.fillStyle = winGrad;
+      frect(d0 + 0.008, mid - 0.004, 32, 232);
+      frect(mid + 0.004, d1 - 0.008, 32, 232);
+      // Yellow safety grab bars visible behind door glass
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.6)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(fx(d0 + 0.016), 150);
+      ctx.lineTo(fx(mid - 0.01), 195);
+      ctx.moveTo(fx(mid + 0.01), 150);
+      ctx.lineTo(fx(d1 - 0.016), 195);
+      ctx.stroke();
+    }
+  }
+
+  // 7. Iconic TransJakarta V-Chevron Livery (Cyan & Deep Blue sweeping across mid-rear!)
+  const drawChevron = (tCenter, color, lw) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    ctx.moveTo(fx(tCenter - 0.125), 14);
+    ctx.lineTo(fx(tCenter), 152);
+    ctx.lineTo(fx(tCenter + 0.13), 14);
+    ctx.stroke();
+  };
+  drawChevron(0.39, '#1eb8e6', 18);
+  drawChevron(0.42, '#0f52a3', 16);
+  drawChevron(0.448, '#1eb8e6', 11);
+
+  // Lower white/blue V-kick near rear wheel
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(fx(0.305), 165);
+  ctx.lineTo(fx(0.25), 224);
+  ctx.lineTo(fx(0.305), 286);
+  ctx.stroke();
+  ctx.strokeStyle = '#0f52a3';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(fx(0.328), 165);
+  ctx.lineTo(fx(0.273), 224);
+  ctx.lineTo(fx(0.328), 286);
+  ctx.stroke();
+
+  // 8. "ELECTRIC BUS" white graphic + battery icon (always left-to-right readable!)
+  const textCenterX = fx(0.62);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 42);
+  ctx.fillText('ELECTRIC BUS', textCenterX, 134);
+  // Battery icon above text
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(textCenterX - 44, 52, 84, 38);
+  ctx.fillRect(textCenterX + 40, 63, 7, 16);
+  ctx.fillRect(textCenterX - 36, 60, 16, 22);
+  ctx.fillRect(textCenterX - 14, 60, 16, 22);
+  ctx.fillRect(textCenterX + 8, 60, 16, 22);
+
+  // 9. TransJakarta logo + tagline on crisp white side panel (always left-to-right readable!)
+  ctx.textAlign = 'left';
+  const logoBaseX = fx(0.62) - 102;
+  drawTjLogo(ctx, logoBaseX + 18, 188, 17);
+  ctx.fillStyle = '#0d56a6';
+  ctx.font = 'italic bold 30px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('trans', logoBaseX + 42, 198);
+  ctx.fillStyle = '#1d3b6e';
+  ctx.fillText('jakarta', logoBaseX + 116, 198);
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 14px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('Connecting the Life of Jakarta', logoBaseX + 6, 224);
+
+  // Fleet code box TJ-151 + Call Center 1500-102
+  const fleetX = fx(0.47) - 40;
+  ctx.strokeStyle = '#0f52a3';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(fleetX, 176, 80, 26);
+  ctx.fillStyle = '#0f52a3';
+  ctx.font = 'bold 18px ui-monospace, monospace';
+  ctx.fillText('TJ-151', fleetX + 7, 195);
+  ctx.fillStyle = '#334155';
+  ctx.font = '600 11px sans-serif';
+  ctx.fillText('Call Center 1500-102', fleetX - 8, 218);
+
+  // 10. Rear engine louvers + wheel arch cutouts matching exact wheel Z (+3.55 & -3.05)
+  ctx.fillStyle = '#093c7a';
+  for (let i = 0; i < 10; i++) {
+    frect(0.025 + i * 0.011, 0.031 + i * 0.011, 212, 62);
+  }
+
+  // Exact wheel arch cutouts: front t=0.795, rear t=0.247
+  ctx.fillStyle = '#0b0e14';
+  for (const tw of [0.247, 0.795]) {
+    ctx.beginPath();
+    ctx.arc(fx(tw), H, 52, Math.PI, 0, false);
+    ctx.fill();
+  }
+
+  // Amber side marker lamps & luggage panel seam lines
+  ctx.fillStyle = '#f59e0b';
+  for (const tm of [0.06, 0.41, 0.71, 0.92]) {
+    frect(tm, tm + 0.016, 286, 7);
+  }
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
-let signMat;
+function makeBusFrontTexture() {
+  const W = 512;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // Blue front body
+  ctx.fillStyle = '#0f52a3';
+  ctx.fillRect(0, 0, W, H);
+
+  // Black panoramic windshield & top LED header
+  ctx.fillStyle = '#0b1019';
+  ctx.beginPath();
+  ctx.roundRect(22, 26, W - 44, 305, 18);
+  ctx.fill();
+
+  // Subtle windshield sky reflection
+  const wGrad = ctx.createLinearGradient(0, 95, 0, 325);
+  wGrad.addColorStop(0, '#364b63');
+  wGrad.addColorStop(0.5, '#192636');
+  wGrad.addColorStop(1, '#0f1724');
+  ctx.fillStyle = wGrad;
+  ctx.fillRect(34, 102, W - 68, 218);
+
+  // Diagonal reflection streak
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath();
+  ctx.moveTo(90, 102);
+  ctx.lineTo(170, 102);
+  ctx.lineTo(75, 320);
+  ctx.lineTo(34, 320);
+  ctx.closePath();
+  ctx.fill();
+
+  // Top amber LED route display + small TJ icon
+  drawTjLogo(ctx, 64, 64, 19);
+  ctx.fillStyle = '#ffb21a';
+  ctx.font = 'bold 28px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('2 | PULOGADUNG - MONAS', 278, 74);
+  ctx.textAlign = 'left';
+
+  // Lower dark grille / bumper trim (like photo 5!)
+  ctx.fillStyle = '#182230';
+  ctx.beginPath();
+  ctx.roundRect(38, 355, W - 76, 86, 12);
+  ctx.fill();
+
+  // Fleet code badge TJ-151 + Call Center
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(108, 368, 92, 28);
+  ctx.fillStyle = '#0f52a3';
+  ctx.font = 'bold 20px ui-monospace, monospace';
+  ctx.fillText('TJ-151', 117, 389);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 12px sans-serif';
+  ctx.fillText('Call Center 1500-102', 108, 415);
+
+  // Silver accent bar
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(226, 382, 118, 12);
+
+  // Triple projector LED headlights (left & right angled pods)
+  for (const side of [-1, 1]) {
+    const cx = side < 0 ? 74 : W - 74;
+    ctx.fillStyle = '#090d14';
+    ctx.beginPath();
+    ctx.ellipse(cx, 398, 46, 22, side * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    for (let k = -1; k <= 1; k++) {
+      ctx.fillStyle = '#fff9db';
+      ctx.beginPath();
+      ctx.arc(cx + k * 24, 398 + side * k * 5, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Lower fog light
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.arc(cx + side * 6, 456, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Yellow Indonesian public bus license plate
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(194, 446, 124, 34);
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(194, 446, 124, 34);
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 18px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('B 7248 TGC', 256, 469);
+  ctx.textAlign = 'left';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function makeBusRearTexture() {
+  const W = 512;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // Authentic TransJakarta blue rear body (like photo 5!)
+  ctx.fillStyle = '#0f52a3';
+  ctx.fillRect(0, 0, W, H);
+
+  // Recessed rear window
+  ctx.fillStyle = '#111b29';
+  ctx.beginPath();
+  ctx.roundRect(42, 34, W - 84, 210, 22);
+  ctx.fill();
+  const rwGrad = ctx.createLinearGradient(0, 42, 0, 236);
+  rwGrad.addColorStop(0, '#2e4157');
+  rwGrad.addColorStop(1, '#121d2b');
+  ctx.fillStyle = rwGrad;
+  ctx.beginPath();
+  ctx.roundRect(52, 44, W - 104, 190, 16);
+  ctx.fill();
+
+  // High-mount LED third brake light bar
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(196, 52, 120, 12);
+
+  // Top red corner clearance lamps
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(42, 12, 28, 10);
+  ctx.fillRect(W - 70, 12, 28, 10);
+
+  // Centered white "transjakarta" logo + fleet code + Call Center (like photo 5!)
+  drawTjLogo(ctx, 168, 282, 17);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'italic bold 30px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('transjakarta', 194, 292);
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(386, 266, 84, 28);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px ui-monospace, monospace';
+  ctx.fillText('TJ-151', 394, 286);
+
+  ctx.font = '600 13px sans-serif';
+  ctx.fillText('Call Center', 44, 276);
+  ctx.fillText('1500-102', 44, 294);
+
+  // Engine hatch horizontal panel lines
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(86, 336);
+  ctx.lineTo(W - 86, 336);
+  ctx.moveTo(86, 405);
+  ctx.lineTo(W - 86, 405);
+  ctx.stroke();
+
+  // Stacked 4-segment red/amber LED taillight clusters on both left & right pillars (like photo 5!)
+  for (const lx of [28, W - 70]) {
+    ctx.fillStyle = '#0d1117';
+    ctx.fillRect(lx - 4, 326, 50, 118);
+    const segColors = ['#ef4444', '#f97316', '#ef4444', '#dc2626'];
+    segColors.forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(lx, 332 + i * 28, 42, 20);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(lx + 4, 336 + i * 28, 12, 4);
+    });
+  }
+
+  // Yellow rear license plate
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(194, 434, 124, 34);
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(194, 434, 124, 34);
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 18px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('B 7248 TGC', 256, 457);
+  ctx.textAlign = 'left';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function getBusMaterials() {
+  if (cachedBusMats) return cachedBusMats;
+  const sideLeftMat = new THREE.MeshStandardMaterial({
+    name: 'tj_side_left',
+    map: makeBusSideTexture(true),
+    roughness: 0.32,
+    metalness: 0.14,
+  });
+  const sideRightMat = new THREE.MeshStandardMaterial({
+    name: 'tj_side_right',
+    map: makeBusSideTexture(false),
+    roughness: 0.32,
+    metalness: 0.14,
+  });
+  const frontMat = new THREE.MeshStandardMaterial({
+    name: 'tj_front',
+    map: makeBusFrontTexture(),
+    roughness: 0.28,
+    metalness: 0.16,
+  });
+  const rearMat = new THREE.MeshStandardMaterial({
+    name: 'tj_rear',
+    map: makeBusRearTexture(),
+    roughness: 0.34,
+    metalness: 0.14,
+  });
+  cachedBusMats = { sideLeftMat, sideRightMat, frontMat, rearMat };
+  return cachedBusMats;
+}
+
+export const BUS_WHEEL_SPEC = {
+  radius: 0.5,
+  width: 0.34,
+  positions: [
+    [-1.12, 0.5, 3.55],
+    [1.12, 0.5, 3.55],
+    [-1.12, 0.5, -3.05],
+    [1.12, 0.5, -3.05],
+  ],
+};
 
 /**
- * Bus TransJakarta Maxi 3-Axle (Laksana Cityline 2 / Volvo B11R):
- * - 3 gandar (1 depan + 2 belakang / 3-axle maxi!)
- * - Livery V-chevron biru & cyan + bodi bawah putih
- * - Lampu proyektor triple LED + DRL putih + garis diagonal logo Volvo + pelat kuning
- * - Wiper ganda menyilang, spion tanduk, dan pintu BRT ganda sisi kiri (-X)
+ * Heavy-duty TransJakarta bus wheel centered at (0, 0, 0) for live spinning in traffic!
+ * Features deep rubber tire, recessed steel rim, 8-lug hubcap & radial ribs
+ * so wheel rotation is unmistakably clear as the bus cruises & brakes into Halte YARSI.
  */
-export function createTransjakartaBus() {
+export function createBusWheel() {
   const g = new THREE.Group();
-  const blue = paint(0x1263c9);
-  const blueDeep = paint(0x1d4e89);
-  const cyan = paint(0x27b4e8);
-  const white = paint(0xeef2f6);
+  const r = BUS_WHEEL_SPEC.radius;
+  const w = BUS_WHEEL_SPEC.width;
+  const t = r * 0.26;
 
-  // Bodi bawah (3-axle wheel arches: front +3.9, rear twin -2.85 & -4.2)
-  profile(
-    g,
-    [
-      [-6.15, 0.48],
-      { arch: [-4.2, 0.52, 0.6] },
-      { arch: [-2.85, 0.52, 0.6] },
-      { arch: [3.9, 0.52, 0.64] },
-      [6.1, 0.42],
-      [6.26, 0.9, 6.2, 1.54],
-      [-6.18, 1.54],
-    ],
-    2.55,
-    blue,
-    0.08,
-  );
-  // Kaca kabin panoramik gelap
-  profile(
-    g,
-    [
-      [-6.16, 1.54],
-      [6.2, 1.54],
-      [6.24, 2.55, 6.02, 3.08],
-      [-6.16, 3.08],
-    ],
-    2.5,
-    GLASS(),
-    0.06,
-  );
-  // Atap putih + unit AC panjang
-  profile(
-    g,
-    [
-      [-6.2, 3.06],
-      [6.04, 3.06],
-      [6.0, 3.36, 5.55, 3.38],
-      [-6.0, 3.38],
-    ],
-    2.55,
-    white,
-    0.07,
-  );
-  box(g, 1.75, 0.24, 4.8, white, 0, 3.54, -1.1);
+  const tire = new THREE.TorusGeometry(r - t, t, 12, 24);
+  tire.scale(1, 1, w / (t * 2)).rotateY(Math.PI / 2);
+  add(g, tire, DARK(), 0, 0, 0);
 
+  add(
+    g,
+    new THREE.CylinderGeometry(r * 0.56, r * 0.56, w * 0.62, 20),
+    SILVER(),
+    0,
+    0,
+    0,
+    0,
+    0,
+    Math.PI / 2,
+  );
+
+  for (let i = 0; i < 8; i++) {
+    const ang = (i * Math.PI * 2) / 8;
+    const ly = Math.cos(ang) * r * 0.36;
+    const lz = Math.sin(ang) * r * 0.36;
+    box(g, w * 0.72, 0.055, 0.055, DARK(), 0, ly, lz);
+  }
+  for (let i = 0; i < 4; i++) {
+    box(g, w * 0.68, r * 0.96, 0.045, CHROME(), 0, 0, 0, (i * Math.PI) / 4);
+  }
+
+  add(
+    g,
+    new THREE.CylinderGeometry(r * 0.2, r * 0.2, w * 0.84, 14),
+    mat(0x1f242c, 0.5, 0.5),
+    0,
+    0,
+    0,
+    0,
+    0,
+    Math.PI / 2,
+  );
+  return bake(g, 'bus_wheel_centered');
+}
+
+/**
+ * Bus TransJakarta Electric Bus (Golden Dragon / Laksana Low-Entry 12m):
+ * - Separate single-material textured faces so createMultiMaterialInstancedPool renders
+ *   every crisp TransJakarta livery detail at 60 FPS in traffic!
+ * - Clean flat low-entry bottom sill (no rear diagonal chop!)
+ * - Supports `includeWheels: false` so osmTraffic renders 4 live spinning wheels per bus!
+ */
+export function createTransjakartaBus({ includeWheels = true } = {}) {
+  const g = new THREE.Group();
+  const blue = paint(0x0f52a3);
+  const white = paint(0xf2f4f8);
+  const { sideLeftMat, sideRightMat, frontMat, rearMat } = getBusMaterials();
+
+  const L = 12.04;
+  const W = 2.5;
+  const H = 2.82;
+  const bodyY = 0.28 + H / 2; // 1.69m center -> bottom at 0.28m, top at 3.10m
+
+  // 1. Solid inner dark core + 4 crisp single-material livery faces (+X, -X, +Z, -Z)
+  box(g, W - 0.04, H - 0.04, L - 0.04, DARK(), 0, bodyY, 0);
+  // +X street side
+  add(g, new THREE.PlaneGeometry(L, H), sideRightMat, W / 2, bodyY, 0, 0, Math.PI / 2, 0);
+  // -X halte side (with BRT double doors)
+  add(g, new THREE.PlaneGeometry(L, H), sideLeftMat, -W / 2, bodyY, 0, 0, -Math.PI / 2, 0);
+  // +Z front face
+  add(g, new THREE.PlaneGeometry(W, H), frontMat, 0, bodyY, L / 2, 0, 0, 0);
+  // -Z rear face
+  add(g, new THREE.PlaneGeometry(W, H), rearMat, 0, bodyY, -L / 2, 0, Math.PI, 0);
+
+  // 2. Rounded upper roof cap + sleek AC / electric battery fairing pod + red roof vents
+  box(g, W - 0.06, 0.22, L - 0.22, white, 0, 3.18, 0);
+  box(g, W - 0.14, 0.12, 1.85, blue, 0, 3.21, 5.08);
+  box(g, W - 0.14, 0.12, 2.2, blue, 0, 3.21, -4.9);
+  box(g, 1.68, 0.24, 4.6, white, 0, 3.38, -0.3);
+  box(g, 1.48, 0.05, 1.2, mat(0xdc2626, 0.45), 0, 3.51, -0.3);
+
+  // 3. Recessed black wheel well backing behind the 4 wheels
+  for (const wz of [3.55, -3.05]) {
+    add(
+      g,
+      new THREE.CylinderGeometry(0.56, 0.56, W - 0.06, 18),
+      DARK(),
+      0,
+      0.5,
+      wz,
+      0,
+      0,
+      Math.PI / 2,
+    );
+  }
+
+  // 4. 3D structural details (spion tanduk, wipers, glowing lamps, bumpers)
   for (const s of [-1, 1]) {
-    // Pilar jendela samping
-    for (const z of [-6.0, -4.5, -3.0, -1.5, 0.0, 1.5, 3.0, 4.5]) {
-      box(g, 0.03, 1.5, 0.08, DARK(), s * 1.262, 2.31, z);
-    }
-    // Panel bawah putih tengah (khas TransJakarta)
-    box(g, 0.024, 0.98, 6.8, white, s * 1.282, 0.98, 0.6);
-
-    // Livery V-chevron biru tua & cyan (naik menyilang dari sisi bawah ke jendela)
-    for (let i = 0; i < 3; i++) {
-      const col = i === 1 ? cyan : blue;
-      box(g, 0.03, 2.35, 0.16, col, s * 1.295, 1.9, -2.55 + i * 0.28, -0.34);
-      box(g, 0.03, 2.35, 0.16, col, s * 1.295, 1.9, -1.75 + i * 0.28, 0.34);
-    }
-
-    // 3-Axle Wheels (depan + ganda belakang!)
-    for (const z of [3.9, -2.85, -4.2]) {
-      wheel(g, s * 1.12, z, 0.52, 0.36);
-    }
-
-    // Spion tanduk khas bus kota
-    tube(g, [s * 1.22, 3.02, 6.0], [s * 1.48, 2.8, 6.55], 0.045, DARK());
-    box(g, 0.16, 0.54, 0.14, DARK(), s * 1.48, 2.54, 6.55);
-
-    // Rumah lampu proyektor depan (3 titik LED + garis DRL putih miring seperti foto!)
-    box(g, 0.54, 0.24, 0.06, DARK(), s * 0.88, 0.94, 6.32, 0, 0, s * 0.22);
-    for (let l = -1; l <= 1; l++) {
-      add(
-        g,
-        new THREE.SphereGeometry(0.052, 10, 8),
-        HEAD(),
-        s * (0.88 + l * 0.14),
-        0.96 + l * 0.025,
-        6.35,
-      ).scale.z = 0.4;
-    }
-    box(g, 0.44, 0.032, 0.03, HEAD(), s * 0.88, 0.84, 6.355, 0, 0, s * 0.22);
-
-    // Lampu sein sudut atas atap (amber marker lights)
-    box(g, 0.16, 0.055, 0.04, AMBER(), s * 1.02, 3.24, 6.18);
-
-    // Lampu belakang vertikal merah
-    box(g, 0.22, 0.56, 0.05, TAIL(), s * 0.96, 1.22, -6.27);
+    tube(g, [s * 1.24, 2.86, 5.88], [s * 1.48, 2.74, 6.32], 0.036, DARK());
+    box(g, 0.15, 0.5, 0.11, DARK(), s * 1.48, 2.5, 6.34);
+    box(g, 0.42, 0.12, 0.04, HEAD(), s * 0.88, 0.96, 6.04);
+    box(g, 0.16, 0.055, 0.04, AMBER(), s * 1.04, 3.16, 6.01);
+    box(g, 0.2, 0.56, 0.04, TAIL(), s * 1.0, 0.98, -6.04);
   }
 
-  // Panel "senyum" depan biru lebih gelap + diagonal slash & emblem Volvo
-  box(g, 1.56, 0.54, 0.05, blueDeep, 0, 1.1, 6.31);
-  tube(g, [-0.42, 0.92, 6.345], [0.42, 1.24, 6.345], 0.022, CHROME());
-  add(g, new THREE.TorusGeometry(0.085, 0.018, 8, 18), CHROME(), 0, 1.08, 6.355);
+  tube(g, [-0.95, 1.38, 6.05], [0.12, 1.72, 6.05], 0.018, DARK());
+  tube(g, [0.95, 1.38, 6.05], [-0.12, 1.66, 6.05], 0.018, DARK());
 
-  // Wiper kaca depan ganda menyilang
-  tube(g, [-0.95, 1.62, 6.26], [0.08, 1.98, 6.26], 0.02, DARK());
-  tube(g, [0.95, 1.62, 6.26], [-0.08, 1.92, 6.26], 0.02, DARK());
+  box(g, W + 0.02, 0.14, 0.08, blue, 0, 0.35, 6.03);
+  box(g, W + 0.02, 0.14, 0.08, blue, 0, 0.35, -6.03);
 
-  // Pintu BRT ganda di sisi -X (sisi halte TransJakarta)
-  for (const z of [2.55, -0.95]) {
-    box(g, 0.04, 2.32, 1.32, DARK(), -1.3, 1.74, z);
-    for (const dz of [-0.31, 0.31]) {
-      box(g, 0.05, 2.06, 0.52, GLASS(), -1.31, 1.77, z + dz);
+  if (includeWheels) {
+    for (const [wx, wy, wz] of BUS_WHEEL_SPEC.positions) {
+      const wMesh = createBusWheel();
+      wMesh.position.set(wx, wy, wz);
+      g.add(wMesh);
     }
   }
 
-  // Kotak LED rute atas + pelat nomor kuning angkutan umum
-  box(g, 2.34, 0.52, 0.05, DARK(), 0, 2.94, 6.24);
-  box(g, 0.54, 0.17, 0.03, mat(0xf7c531, 0.45), 0, 0.68, 6.34);
-
-  const bus = bake(g, 'veh_transjakarta');
-  signMat ??= new THREE.MeshBasicMaterial({ map: makeBusSign('2 • PULOGADUNG - MONAS') });
-  add(bus, new THREE.PlaneGeometry(2.04, 0.34), signMat, 0, 2.94, 6.29);
-  return bus;
+  g.name = 'veh_transjakarta';
+  return g;
 }

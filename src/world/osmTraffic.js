@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   createTransjakartaBus,
+  createBusWheel,
+  BUS_WHEEL_SPEC,
   createCityCar,
   createCenteredWheel,
   createOjolMotor,
@@ -458,7 +460,36 @@ export function buildOsmTraffic(roadPolylines = [], { busStops = [] } = {}) {
         uz: 1,
       });
     }
-    createPool('osm_traffic_transjakarta', createTransjakartaBus(), busSpecs);
+    const busChassis = createTransjakartaBus({ includeWheels: false });
+    const busMeshes = createMultiMaterialInstancedPool(
+      'osm_traffic_transjakarta',
+      busChassis,
+      busSpecs.length,
+    );
+    const busWheelGeo = bakeGroupToGeometry(createBusWheel());
+    const busWheelSets = [];
+    if (busWheelGeo) {
+      const busWheelMesh = new THREE.InstancedMesh(
+        busWheelGeo,
+        matShared,
+        busSpecs.length * BUS_WHEEL_SPEC.positions.length,
+      );
+      busWheelMesh.name = 'osm_traffic_bus_wheels';
+      busWheelMesh.frustumCulled = false;
+      group.add(busWheelMesh);
+      busWheelSets.push({
+        isSingleAxle: false,
+        mesh: busWheelMesh,
+        radius: BUS_WHEEL_SPEC.radius,
+        offsets: BUS_WHEEL_SPEC.positions.map(([x, y, z]) => ({ x, y, z })),
+      });
+    }
+    if (busMeshes.length > 0) {
+      const busPool = { meshes: busMeshes, specs: busSpecs, wheelSets: busWheelSets };
+      updatePoolMatrices(busPool);
+      busMeshes.forEach((m) => group.add(m));
+      allPools.push(busPool);
+    }
   }
 
   // 2) City Cars / Hyundai IONIQ 5 (chassis + 4 spinning turbine wheels!)

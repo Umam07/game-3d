@@ -5,6 +5,8 @@ import {
   createCenteredWheel,
   createCityCar,
   createTransjakartaBus,
+  createBusWheel,
+  BUS_WHEEL_SPEC,
 } from './jakartaVehicles.js';
 
 export {
@@ -14,17 +16,19 @@ export {
   createCenteredWheel,
   createCityCar,
   createTransjakartaBus,
+  createBusWheel,
+  BUS_WHEEL_SPEC,
 };
 
 export const VEHICLE_ASSET_CATALOG = [
   {
     id: 'veh_transjakarta',
-    name: 'Bus TransJakarta (Maxi 3-Axle)',
+    name: 'Bus TransJakarta (Electric Bus)',
     category: 'Kendaraan',
-    size: '2.54 × 12.5 × 3.65 m',
-    desc: 'Bus koridor ikonik TransJakarta Laksana Cityline 2 / Volvo B11R 3-axle lengkap dengan livery V-chevron, lampu proyektor LED, spion tanduk, pintu BRT ganda, dan papan rute LED.',
-    build: () => createTransjakartaBus(),
-    cameraDist: 19,
+    size: '2.50 × 12.04 × 3.54 m',
+    desc: 'Bus listrik rendah lantai TransJakarta Koridor 2 lengkap dengan livery V-chevron biru-cyan, logo transjakarta, grafis ELECTRIC BUS, papan rute LED, lampu belakang bertingkat, spion tanduk, dan roda berputar.',
+    build: () => createTransjakartaBus({ includeWheels: true }),
+    cameraDist: 18,
   },
   {
     id: 'veh_ojol',
