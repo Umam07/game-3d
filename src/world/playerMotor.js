@@ -109,6 +109,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
     nearBus: null,
     boardedBusIdx: -1,
     nearOjol: false,
+    devMode: false,
     speedModeIdx: 1,
     camModeIdx: 0,
     camYawOffset: 0,
@@ -145,6 +146,8 @@ export function createPlayerMotorController(domElement, soundEngine) {
     right: false,
     brake: false,
     sprint: false,
+    up: false,
+    down: false,
   };
 
   let activePlay = true;
@@ -157,7 +160,39 @@ export function createPlayerMotorController(domElement, soundEngine) {
     keys.right = false;
     keys.brake = false;
     keys.sprint = false;
+    keys.up = false;
+    keys.down = false;
     if (soundEngine) soundEngine.setHorn(false);
+  }
+
+  function setDevMode(enabled) {
+    const next = Boolean(enabled);
+    if (next === state.devMode) return;
+    state.devMode = next;
+    state.speed = 0;
+    state.isSprinting = false;
+    if (next) {
+      // Gracefully detach from bike/bus/ojol so the character itself can float & fly!
+      if (state.transportMode === 'bus') {
+        state.boardedBusIdx = -1;
+      } else if (state.transportMode === 'ojol') {
+        if (providers.ojolService) providers.ojolService.finishAndDepart();
+      } else if (state.transportMode === 'bike') {
+        state.lean = 0;
+        state.steerAngle = 0;
+        bikeMesh.rotation.z = 0;
+        markerRing.visible = true;
+      }
+      state.transportMode = 'foot';
+      state.isMounted = false;
+      detachCharacterToWorld();
+      // Gently lift off slightly so user immediately sees they are floating!
+      if (state.y < 1.8) state.y = 2.6;
+    } else {
+      // Land cleanly back on ground level
+      state.y = 0.12;
+      playerChar.root.position.set(state.x, state.y, state.z);
+    }
   }
 
   function attachCharacterToBike() {
@@ -304,6 +339,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
       code === 'KeyS' || code === 'ArrowDown' || k === 's' ||
       code === 'KeyA' || code === 'ArrowLeft' || k === 'a' ||
       code === 'KeyD' || code === 'ArrowRight' || k === 'd' ||
+      code === 'KeyQ' || code === 'KeyE' || code === 'KeyZ' ||
       code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight';
 
     if (activePlay && isMoveKey) {
@@ -317,7 +353,17 @@ export function createPlayerMotorController(domElement, soundEngine) {
     if (code === 'KeyS' || code === 'ArrowDown' || k === 's') keys.backward = isDown;
     if (code === 'KeyA' || code === 'ArrowLeft' || k === 'a') keys.left = isDown;
     if (code === 'KeyD' || code === 'ArrowRight' || k === 'd') keys.right = isDown;
-    if (code === 'Space') keys.brake = isDown;
+    if (code === 'Space') {
+      keys.brake = isDown;
+      keys.up = isDown;
+    }
+    if (code === 'KeyE' || k === 'e') {
+      if (state.devMode) keys.up = isDown;
+      else if (!isDown) keys.up = false;
+    }
+    if (code === 'KeyQ' || code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyZ' || k === 'q' || k === 'z') {
+      keys.down = isDown;
+    }
     if (code === 'ShiftLeft' || code === 'ShiftRight' || k === 'shift') keys.sprint = isDown;
 
     // Klakson motor on [H] or [K]
@@ -328,7 +374,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
     }
 
     if (isDown && activePlay) {
-      if (code === 'KeyE' || code === 'KeyF' || k === 'e' || k === 'f') {
+      if (!state.devMode && (code === 'KeyE' || code === 'KeyF' || k === 'e' || k === 'f')) {
         toggleMount();
       }
       if (code === 'KeyV' || k === 'v') {
@@ -409,6 +455,7 @@ export function createPlayerMotorController(domElement, soundEngine) {
 
   function resetPosition() {
     clearAllKeys();
+    state.devMode = false;
     state.transportMode = 'foot';
     state.isMounted = false;
     state.boardedBusIdx = -1;
@@ -458,7 +505,69 @@ export function createPlayerMotorController(domElement, soundEngine) {
       return;
     }
 
-    if (state.isMounted) {
+    if (state.devMode) {
+      // === DEV MOD: FREE-FLYING HOVER MODE FOR SCREENSHOTS & INSPECTION ===
+      if (soundEngine) {
+        soundEngine.updateEngine({ isMounted: false, speed: 0, isPlayMode: true });
+        soundEngine.setHorn(false);
+      }
+
+      const moveForward = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+      const moveStrafe = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+      const moveVert = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+      const movingHoriz = moveForward !== 0 || moveStrafe !== 0;
+      const flySpeed = keys.sprint ? 36 : 14;
+      const vertSpeed = keys.sprint ? 22 : 10;
+
+      if (movingHoriz) {
+        const camYaw = state.heading + state.camYawOffset;
+        const fwdX = Math.sin(camYaw);
+        const fwdZ = Math.cos(camYaw);
+        const leftX = Math.cos(camYaw);
+        const leftZ = -Math.sin(camYaw);
+
+        let vx = fwdX * moveForward + leftX * moveStrafe;
+        let vz = fwdZ * moveForward + leftZ * moveStrafe;
+        const vLen = Math.hypot(vx, vz) || 1;
+        vx /= vLen;
+        vz /= vLen;
+
+        state.x += vx * flySpeed * dt;
+        state.z += vz * flySpeed * dt;
+        state.speed = THREE.MathUtils.lerp(state.speed, flySpeed, Math.min(1, dt * 8));
+
+        const desiredCharYaw = Math.atan2(vx, vz);
+        let diff = desiredCharYaw - state.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const stepTurn = diff * Math.min(1, dt * 10);
+        state.heading += stepTurn;
+        state.camYawOffset -= stepTurn;
+      } else {
+        state.speed = THREE.MathUtils.lerp(state.speed, 0, Math.min(1, dt * 8));
+      }
+
+      if (moveVert !== 0) {
+        state.y = THREE.MathUtils.clamp(state.y + moveVert * vertSpeed * dt, 0.12, 160);
+      }
+
+      // Gentle floating hover bob so the character feels visibly airborne
+      const hoverBob = Math.sin(performance.now() * 0.0032) * 0.08;
+      playerChar.setLocomotion({ mode: 'idle', speed: 0 });
+      playerChar.update(dt);
+      playerChar.root.position.set(state.x, state.y + hoverBob, state.z);
+      playerChar.root.rotation.set(0, state.heading, 0);
+
+      // Keep parked bike stationary in the world
+      bikeMesh.position.set(state.bikeX, state.bikeY, state.bikeZ);
+      bikeMesh.rotation.set(0, state.bikeHeading, 0);
+      markerRing.position.set(state.bikeX, 0.16, state.bikeZ);
+
+      state.isSprinting = false;
+      state.nearBike = false;
+      state.nearBus = null;
+      state.nearOjol = false;
+    } else if (state.isMounted) {
       // === RIDING MOTORBIKE MODE ===
       const mode = SPEED_MODES[state.speedModeIdx];
       const maxSpd = keys.sprint ? mode.maxSpeed * 1.25 : mode.maxSpeed;
@@ -775,11 +884,13 @@ export function createPlayerMotorController(domElement, soundEngine) {
     state,
     keys,
     setTransportProviders,
+    setDevMode,
     toggleMount,
     boardOjol,
     dismountOjol,
     getSpeedKmh: () => Math.round(Math.abs(state.speed) * 3.6),
     getSpeedModeLabel: () => {
+      if (state.devMode) return 'Dev Mod · Terbang';
       if (state.transportMode === 'bus') return 'Bus TransJakarta';
       if (state.transportMode === 'ojol') return 'Ojol · Bonceng';
       if (!state.isMounted) return state.isSprinting ? 'Lari' : 'Jalan Kaki';

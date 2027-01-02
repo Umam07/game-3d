@@ -376,6 +376,9 @@ ALL_ASSETS.forEach((item, index) => {
 // UI Elements
 const btnRide = document.getElementById('btn-ride');
 const btnNetwork = document.getElementById('btn-network');
+const btnDevMod = document.getElementById('btn-devmod');
+const devmodBadge = document.getElementById('devmod-badge');
+const devmodCoords = document.getElementById('devmod-coords');
 const btnCatalog = document.getElementById('btn-catalog');
 const catalogPanel = document.getElementById('catalog-panel');
 const assetListEl = document.getElementById('asset-list');
@@ -404,13 +407,41 @@ function focusCamera(pos, target) {
 function showRideMode() {
   currentMode = 'ride';
   selectedAssetId = null;
+  playerMotor.setDevMode(false);
   networkGroup.visible = true;
   catalogGroup.visible = false;
   isolateGroup.visible = false;
   controls.enabled = false;
   btnRide.classList.add('active');
   btnNetwork.classList.remove('active');
+  if (btnDevMod) btnDevMod.classList.remove('active');
   btnCatalog.classList.remove('active');
+  if (devmodBadge) devmodBadge.classList.add('hidden');
+  catalogPanel.classList.add('hidden');
+  inspectorCard.classList.add('hidden');
+  minimapHud.classList.remove('hidden');
+  legendRide.classList.remove('hidden');
+  legendOrbit.classList.add('hidden');
+}
+
+function showDevMode() {
+  const alreadyDev = currentMode === 'ride' && playerMotor.state.devMode;
+  if (alreadyDev) {
+    showRideMode();
+    return;
+  }
+  currentMode = 'ride';
+  selectedAssetId = null;
+  networkGroup.visible = true;
+  catalogGroup.visible = false;
+  isolateGroup.visible = false;
+  controls.enabled = false;
+  playerMotor.setDevMode(true);
+  btnRide.classList.remove('active');
+  btnNetwork.classList.remove('active');
+  if (btnDevMod) btnDevMod.classList.add('active');
+  btnCatalog.classList.remove('active');
+  if (devmodBadge) devmodBadge.classList.remove('hidden');
   catalogPanel.classList.add('hidden');
   inspectorCard.classList.add('hidden');
   minimapHud.classList.remove('hidden');
@@ -421,13 +452,16 @@ function showRideMode() {
 function showNetworkMode() {
   currentMode = 'network';
   selectedAssetId = null;
+  playerMotor.setDevMode(false);
   networkGroup.visible = true;
   catalogGroup.visible = false;
   isolateGroup.visible = false;
   controls.enabled = true;
   btnRide.classList.remove('active');
   btnNetwork.classList.add('active');
+  if (btnDevMod) btnDevMod.classList.remove('active');
   btnCatalog.classList.remove('active');
+  if (devmodBadge) devmodBadge.classList.add('hidden');
   catalogPanel.classList.add('hidden');
   inspectorCard.classList.add('hidden');
   minimapHud.classList.remove('hidden');
@@ -439,13 +473,16 @@ function showNetworkMode() {
 function showCatalogGridMode() {
   currentMode = 'catalog';
   selectedAssetId = null;
+  playerMotor.setDevMode(false);
   networkGroup.visible = false;
   catalogGroup.visible = true;
   isolateGroup.visible = false;
   controls.enabled = true;
   btnRide.classList.remove('active');
   btnNetwork.classList.remove('active');
+  if (btnDevMod) btnDevMod.classList.remove('active');
   btnCatalog.classList.add('active');
+  if (devmodBadge) devmodBadge.classList.add('hidden');
   catalogPanel.classList.remove('hidden');
   inspectorCard.classList.add('hidden');
   minimapHud.classList.add('hidden');
@@ -504,6 +541,12 @@ function renderAssetList() {
 // Wire buttons
 btnRide.addEventListener('click', showRideMode);
 btnNetwork.addEventListener('click', showNetworkMode);
+if (btnDevMod) {
+  btnDevMod.addEventListener('click', () => {
+    showDevMode();
+    btnDevMod.blur();
+  });
+}
 btnCatalog.addEventListener('click', showCatalogGridMode);
 btnGridAll.addEventListener('click', showCatalogGridMode);
 btnBackGrid.addEventListener('click', showCatalogGridMode);
@@ -890,37 +933,53 @@ function animate() {
       }
 
       let legendKey = tMode;
-      if (tMode === 'bus') {
+      if (playerMotor.state.devMode) {
+        interactPrompt.classList.add('hidden');
+        btnHorn.classList.add('hidden');
+        if (btnOjol) btnOjol.classList.add('hidden');
+        legendKey = 'devmod';
+        if (devmodBadge) devmodBadge.classList.remove('hidden');
+        if (devmodCoords) {
+          devmodCoords.textContent = `Dev Mod · Tinggi ${playerMotor.state.y.toFixed(1)} m · X:${Math.round(playerMotor.state.x)} Z:${Math.round(playerMotor.state.z)}`;
+        }
+      } else if (tMode === 'bus') {
+        if (devmodBadge) devmodBadge.classList.add('hidden');
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Bus TransJakarta';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
         legendKey = 'bus';
       } else if (tMode === 'ojol') {
+        if (devmodBadge) devmodBadge.classList.add('hidden');
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Ojol';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
         legendKey = 'ojol';
       } else if (tMode === 'bike') {
+        if (devmodBadge) devmodBadge.classList.add('hidden');
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Turun Motor';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.remove('hidden');
         legendKey = 'bike';
       } else if (playerMotor.state.nearOjol) {
+        if (devmodBadge) devmodBadge.classList.add('hidden');
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Ojol';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
         legendKey = 'foot_prompt';
       } else if (playerMotor.state.nearBus) {
+        if (devmodBadge) devmodBadge.classList.add('hidden');
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Bus TransJakarta';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
         legendKey = 'foot_prompt';
       } else if (playerMotor.state.nearBike) {
+        if (devmodBadge) devmodBadge.classList.add('hidden');
         interactPrompt.innerHTML = 'Tekan <kbd>E</kbd> untuk Naik Motor';
         interactPrompt.classList.remove('hidden');
         btnHorn.classList.add('hidden');
         legendKey = 'foot_prompt';
       } else {
+        if (devmodBadge) devmodBadge.classList.add('hidden');
         interactPrompt.classList.add('hidden');
         btnHorn.classList.add('hidden');
         legendKey = 'foot';
@@ -928,7 +987,10 @@ function animate() {
 
       if (legendKey !== lastLegendKey) {
         lastLegendKey = legendKey;
-        if (legendKey === 'bike') {
+        if (legendKey === 'devmod') {
+          legendRide.innerHTML =
+            '<span><strong>WASD</strong> Terbang</span><span><strong>Spasi/E</strong> Naik</span><span><strong>Q/Ctrl</strong> Turun</span><span><strong>Shift</strong> Cepat</span><span><strong>Mouse</strong> Kamera</span>';
+        } else if (legendKey === 'bike') {
           legendRide.innerHTML =
             '<span><strong>WASD</strong> Kendarai</span><span><strong>Mouse</strong> Kamera</span><span><strong>M</strong> Peta</span><span><strong>H</strong> Klakson</span><span><strong>Spasi</strong> Rem</span>';
         } else if (legendKey === 'bus') {

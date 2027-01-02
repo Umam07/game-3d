@@ -22,9 +22,16 @@
       <nav class="mode-switch" aria-label="Mode tampilan">
         <button id="btn-ride" class="active">Main</button>
         <button id="btn-network">Kamera Bebas</button>
+        <button id="btn-devmod" title="Mode terbang bebas untuk screenshot & inspeksi">Dev Mod</button>
         <button id="btn-catalog">Katalog (30)</button>
       </nav>
     </header>
+
+    <!-- Live Dev Mod coordinate & altitude indicator -->
+    <div id="devmod-badge" class="devmod-badge hidden" role="status">
+      <span class="devmod-dot"></span>
+      <span id="devmod-coords">Dev Mod · Y: 0.0 m · X: 0 · Z: 0</span>
+    </div>
 
     <!-- Floating asset list sidebar (shown in Catalog Mode) -->
     <aside id="catalog-panel" class="catalog-panel hidden">

@@ -979,6 +979,41 @@ canvas {
 
 .dot-gps { background: #22d3ee; }
 
+/* === Dev Mod Flying Badge === */
+.devmod-badge {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(250, 204, 21, 0.48);
+  color: #fef08a;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  z-index: 16;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
+}
+
+.devmod-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
+}
+
+#btn-devmod.active {
+  background: rgba(250, 204, 21, 0.24);
+  color: #fef08a;
+}
+
 @media (max-width: 640px) {
   .brand p {
     display: none;
