@@ -125,7 +125,7 @@ export function createMinimap(canvasEl) {
   /**
    * 60 FPS corner heading-up minimap (single drawImage blit — zero turning lag!).
    */
-  function draw(playerState, trafficPoints = []) {
+  function draw(playerState, trafficPoints = [], gpsState = null) {
     ctx.fillStyle = '#0c1322';
     ctx.fillRect(0, 0, W, H);
 
@@ -141,6 +141,26 @@ export function createMinimap(canvasEl) {
       const dx = (bufOriginX - px) * SCALE;
       const dz = (bufOriginZ - pz) * SCALE;
       ctx.drawImage(roadCanvas, dx, dz, bufWorldW * SCALE, bufWorldH * SCALE);
+    }
+
+    // 1b. Glowing GPS street route on corner minimap
+    if (gpsState && gpsState.active && gpsState.path && gpsState.path.length > 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.38)';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo((gpsState.path[0].x - px) * SCALE, (gpsState.path[0].z - pz) * SCALE);
+      for (let i = 1; i < gpsState.path.length; i++) {
+        ctx.lineTo((gpsState.path[i].x - px) * SCALE, (gpsState.path[i].z - pz) * SCALE);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 2. Landmark dots (YARSI, Halte, Kosan)
@@ -159,6 +179,18 @@ export function createMinimap(canvasEl) {
     drawDot(LANDMARKS.yarsi.x, LANDMARKS.yarsi.z, LANDMARKS.yarsi.color, 5.0);
     drawDot(LANDMARKS.halte.x, LANDMARKS.halte.z, LANDMARKS.halte.color, 3.8);
     drawDot(LANDMARKS.kosan.x, LANDMARKS.kosan.z, LANDMARKS.kosan.color, 4.0);
+
+    // 2b. Pulsing GPS destination ring
+    if (gpsState && gpsState.active && gpsState.target) {
+      const gx = (gpsState.target.x - px) * SCALE;
+      const gz = (gpsState.target.z - pz) * SCALE;
+      const rPulse = 6.5 + Math.sin(performance.now() * 0.007) * 2.2;
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(gx, gz, rPulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // 3. Parked motorbike square when walking
     if (!playerState.isMounted && playerState.bikeX !== undefined) {
@@ -203,7 +235,7 @@ export function createMinimap(canvasEl) {
   /**
    * Wide North-up Overview Map ([M] modal) — also uses the fast pre-rendered road buffer!
    */
-  function drawExpanded(bigCanvas, playerState, trafficPoints = [], { zoom = 1.0 } = {}) {
+  function drawExpanded(bigCanvas, playerState, trafficPoints = [], { zoom = 1.0, gpsState = null } = {}) {
     if (!bigCanvas) return;
     const bctx = bigCanvas.getContext('2d');
     const BW = bigCanvas.width;
@@ -225,6 +257,26 @@ export function createMinimap(canvasEl) {
       bctx.drawImage(roadCanvas, dx, dz, bufWorldW * BIG_SCALE, bufWorldH * BIG_SCALE);
     }
 
+    // 1b. Glowing GPS route polyline on wide [M] map
+    if (gpsState && gpsState.active && gpsState.path && gpsState.path.length > 1) {
+      bctx.save();
+      bctx.lineCap = 'round';
+      bctx.lineJoin = 'round';
+      bctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+      bctx.lineWidth = 8.5;
+      bctx.beginPath();
+      bctx.moveTo(bcx + (gpsState.path[0].x - px) * BIG_SCALE, bcy + (gpsState.path[0].z - pz) * BIG_SCALE);
+      for (let i = 1; i < gpsState.path.length; i++) {
+        bctx.lineTo(bcx + (gpsState.path[i].x - px) * BIG_SCALE, bcy + (gpsState.path[i].z - pz) * BIG_SCALE);
+      }
+      bctx.stroke();
+
+      bctx.strokeStyle = '#22d3ee';
+      bctx.lineWidth = 3.2;
+      bctx.stroke();
+      bctx.restore();
+    }
+
     // 2. Live traffic dots
     bctx.fillStyle = 'rgba(250, 204, 21, 0.92)';
     for (let i = 0; i < trafficPoints.length; i++) {
@@ -234,6 +286,23 @@ export function createMinimap(canvasEl) {
       if (tx < -8 || tx > BW + 8 || tz < -8 || tz > BH + 8) continue;
       bctx.beginPath();
       bctx.arc(tx, tz, 2.3, 0, Math.PI * 2);
+      bctx.fill();
+    }
+
+    // 2b. Pulsing GPS waypoint target on wide [M] map
+    if (gpsState && gpsState.active && gpsState.target) {
+      const gx = bcx + (gpsState.target.x - px) * BIG_SCALE;
+      const gz = bcy + (gpsState.target.z - pz) * BIG_SCALE;
+      const pulse = 12 + Math.sin(performance.now() * 0.006) * 4;
+      bctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+      bctx.lineWidth = 2.2;
+      bctx.beginPath();
+      bctx.arc(gx, gz, pulse, 0, Math.PI * 2);
+      bctx.stroke();
+
+      bctx.fillStyle = '#22d3ee';
+      bctx.beginPath();
+      bctx.arc(gx, gz, 5, 0, Math.PI * 2);
       bctx.fill();
     }
 
@@ -347,9 +416,22 @@ export function createMinimap(canvasEl) {
     bctx.textAlign = 'left';
   }
 
+  function screenToWorld(bigCanvas, clientX, clientY, playerState, { zoom = 1.0 } = {}) {
+    const rect = bigCanvas.getBoundingClientRect();
+    const scaleX = bigCanvas.width / (rect.width || 1);
+    const scaleY = bigCanvas.height / (rect.height || 1);
+    const cxClick = (clientX - rect.left) * scaleX;
+    const cyClick = (clientY - rect.top) * scaleY;
+    const BIG_SCALE = 0.54 * zoom;
+    return {
+      x: playerState.x + (cxClick - bigCanvas.width / 2) / BIG_SCALE,
+      z: playerState.z + (cyClick - bigCanvas.height / 2) / BIG_SCALE,
+    };
+  }
+
   function getDistanceToYarsi(playerState) {
     return Math.round(Math.hypot(LANDMARKS.yarsi.x - playerState.x, LANDMARKS.yarsi.z - playerState.z));
   }
 
-  return { setRoads, draw, drawExpanded, getDistanceToYarsi };
+  return { setRoads, draw, drawExpanded, screenToWorld, getDistanceToYarsi };
 }

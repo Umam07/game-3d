@@ -19,6 +19,7 @@ import { buildOsmTraffic } from './world/osmTraffic.js';
 import { buildOsmStreetLife } from './world/osmStreetLife.js';
 import { createPlayerMotorController, KOSAN_LOCATION } from './world/playerMotor.js';
 import { createOjolService, OJOL_DESTINATIONS } from './world/ojolService.js';
+import { createGpsNavigator, GPS_PRESETS } from './world/gpsNavigator.js';
 import { createMinimap } from './ui/minimap.js';
 import { createSoundEngine } from './audio/soundEngine.js';
 import './styles.css';
@@ -246,6 +247,10 @@ const ojolService = createOjolService(soundEngine);
 networkGroup.add(ojolService.group);
 playerMotor.setTransportProviders({ ojolService });
 
+const gpsNavigator = createGpsNavigator();
+networkGroup.add(gpsNavigator.group);
+gpsNavigator.startMission(0, playerMotor.state.x, playerMotor.state.z);
+
 const minimap = createMinimap(document.getElementById('minimap-canvas'));
 let getTrafficPositions = () => [];
 
@@ -261,6 +266,7 @@ loadYarsiGeoJson()
     networkGroup.userData.osmStats = osmRoads.stats;
     minimap.setRoads(osmRoads.roadPolylines);
     ojolService.setRoads(osmRoads.roadPolylines);
+    gpsNavigator.setRoads(osmRoads.roadPolylines, playerMotor.state.x, playerMotor.state.z);
 
     const osmBuildings = buildOsmBuildings(geoJson);
     networkGroup.add(osmBuildings.group);
@@ -609,6 +615,73 @@ if (btnCancelOjol) {
   });
 }
 
+// Mission & GPS Tracker HUD elements
+const missionCard = document.getElementById('mission-card');
+const missionTag = document.getElementById('mission-tag');
+const missionTimerEl = document.getElementById('mission-timer');
+const missionTitleEl = document.getElementById('mission-title');
+const missionDistEl = document.getElementById('mission-dist');
+const btnClearGps = document.getElementById('btn-clear-gps');
+const btnMissionNext = document.getElementById('btn-mission-next');
+const missionToast = document.getElementById('mission-toast');
+const toastTitleEl = document.getElementById('toast-title');
+const toastSubEl = document.getElementById('toast-sub');
+const btnToastNext = document.getElementById('btn-toast-next');
+const bigmapGpsPresets = document.getElementById('bigmap-gps-presets');
+
+let pendingNextMissionIdx = 1;
+let toastHideTimer = null;
+
+function formatTimeSec(sec) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function showArrivalToast({ target, wasMission, remainingSec, nextMissionIdx, nextMission }) {
+  if (!missionToast) return;
+  pendingNextMissionIdx = nextMissionIdx;
+  toastTitleEl.textContent = `Sampai di ${target.label}!`;
+  if (wasMission) {
+    toastSubEl.textContent =
+      remainingSec > 0
+        ? `Tepat waktu · Sisa ${formatTimeSec(remainingSec)} · Berikutnya: ${nextMission.label}`
+        : `Tiba di tujuan · Berikutnya: ${nextMission.label}`;
+  } else {
+    toastSubEl.textContent = `Kamu tiba di tujuan GPS · Lanjut ke ${nextMission.label}?`;
+  }
+  btnToastNext.textContent = `Ke ${nextMission.label}`;
+  missionToast.classList.remove('hidden');
+  if (toastHideTimer) clearTimeout(toastHideTimer);
+  toastHideTimer = setTimeout(() => {
+    missionToast.classList.add('hidden');
+  }, 8500);
+}
+
+if (btnToastNext) {
+  btnToastNext.addEventListener('click', () => {
+    gpsNavigator.startMission(pendingNextMissionIdx, playerMotor.state.x, playerMotor.state.z);
+    missionToast.classList.add('hidden');
+    btnToastNext.blur();
+  });
+}
+
+if (btnClearGps) {
+  btnClearGps.addEventListener('click', () => {
+    gpsNavigator.clear();
+    btnClearGps.blur();
+  });
+}
+
+if (btnMissionNext) {
+  btnMissionNext.addEventListener('click', () => {
+    const nextIdx = gpsNavigator.state.active ? (gpsNavigator.state.missionIdx + 1) % GPS_PRESETS.length : 0;
+    gpsNavigator.startMission(nextIdx, playerMotor.state.x, playerMotor.state.z);
+    btnMissionNext.blur();
+  });
+}
+
 // Wide overview map overlay toggled via [M] key or clicking minimap
 const bigmapOverlay = document.getElementById('bigmap-overlay');
 const bigmapCanvas = document.getElementById('bigmap-canvas');
@@ -622,6 +695,28 @@ const minimapBox = document.getElementById('minimap-box');
 let bigmapOpen = false;
 let bigmapZoom = 1.0;
 
+function renderBigmapPresetButtons() {
+  if (!bigmapGpsPresets) return;
+  bigmapGpsPresets.innerHTML = '';
+  GPS_PRESETS.forEach((preset, idx) => {
+    const btn = document.createElement('button');
+    const isActive = gpsNavigator.state.active && gpsNavigator.state.target?.id === preset.id;
+    btn.className = `gps-preset-btn ${isActive ? 'active' : ''}`;
+    btn.textContent = preset.label;
+    btn.addEventListener('click', () => {
+      gpsNavigator.startMission(idx, playerMotor.state.x, playerMotor.state.z);
+      renderBigmapPresetButtons();
+      minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions(), {
+        zoom: bigmapZoom,
+        gpsState: gpsNavigator.state,
+      });
+      btn.blur();
+    });
+    bigmapGpsPresets.appendChild(btn);
+  });
+}
+renderBigmapPresetButtons();
+
 function setBigmapZoom(next) {
   bigmapZoom = THREE.MathUtils.clamp(next, 0.55, 2.2);
   if (bigmapZoomLabel) bigmapZoomLabel.textContent = `${Math.round(bigmapZoom * 100)}%`;
@@ -632,7 +727,11 @@ function setBigmapOpen(open) {
   bigmapOverlay.classList.toggle('hidden', !bigmapOpen);
   if (bigmapOpen) {
     setOjolMenuOpen(false);
-    minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions(), { zoom: bigmapZoom });
+    renderBigmapPresetButtons();
+    minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions(), {
+      zoom: bigmapZoom,
+      gpsState: gpsNavigator.state,
+    });
   }
 }
 
@@ -653,6 +752,18 @@ if (btnMapZoomOut) {
     btnMapZoomOut.blur();
   });
 }
+bigmapCanvas.addEventListener('click', (e) => {
+  if (!bigmapOpen) return;
+  const worldPt = minimap.screenToWorld(bigmapCanvas, e.clientX, e.clientY, playerMotor.state, {
+    zoom: bigmapZoom,
+  });
+  gpsNavigator.setCustomWaypoint(worldPt.x, worldPt.z, playerMotor.state.x, playerMotor.state.z);
+  renderBigmapPresetButtons();
+  minimap.drawExpanded(bigmapCanvas, playerMotor.state, getTrafficPositions(), {
+    zoom: bigmapZoom,
+    gpsState: gpsNavigator.state,
+  });
+});
 bigmapCanvas.addEventListener(
   'wheel',
   (e) => {
@@ -718,6 +829,15 @@ function animate() {
   const isRiding = currentMode === 'ride';
   playerMotor.update(dt, camera, sunLight, isRiding);
 
+  if (networkGroup.visible) {
+    gpsNavigator.update(dt, playerMotor.state, {
+      onArrive: (info) => {
+        showArrivalToast(info);
+        renderBigmapPresetButtons();
+      },
+    });
+  }
+
   if (!isRiding) {
     controls.update();
   }
@@ -725,7 +845,7 @@ function animate() {
   // Keep sky dome centered around camera
   skyDome.position.copy(camera.position);
 
-  // Update speedometer, interaction prompt, transit banner & 60 FPS GPS minimap
+  // Update speedometer, interaction prompt, transit banner, mission tracker & 60 FPS GPS minimap
   if (networkGroup.visible) {
     const speedKmh = playerMotor.getSpeedKmh();
     speedValueEl.textContent = speedKmh;
@@ -741,6 +861,32 @@ function animate() {
     if (isRiding) {
       if (btnOjol) {
         btnOjol.classList.toggle('hidden', tMode !== 'foot');
+      }
+
+      // Mission & GPS tracker card update
+      if (missionCard) {
+        missionCard.classList.remove('hidden');
+        const gs = gpsNavigator.state;
+        if (gs.active && gs.target) {
+          missionTag.textContent = gs.isMission ? 'MISI KULIAH' : 'NAVIGASI GPS';
+          missionTitleEl.textContent = gs.target.missionTitle || gs.target.label;
+          missionDistEl.textContent = `${Math.round(gs.routeDistance)} m`;
+          if (gs.isMission) {
+            missionTimerEl.textContent = formatTimeSec(gs.timeRemaining);
+            missionTimerEl.classList.remove('hidden');
+          } else {
+            missionTimerEl.classList.add('hidden');
+          }
+          btnClearGps.classList.remove('hidden');
+          btnMissionNext.textContent = 'Ganti Tujuan';
+        } else {
+          missionTag.textContent = 'EKSPLORASI BEBAS';
+          missionTitleEl.textContent = 'Pilih tujuan di Peta [M]';
+          missionDistEl.textContent = `YARSI ${minimap.getDistanceToYarsi(playerMotor.state)} m`;
+          missionTimerEl.classList.add('hidden');
+          btnClearGps.classList.add('hidden');
+          btnMissionNext.textContent = 'Mulai Misi';
+        }
       }
 
       let legendKey = tMode;
@@ -833,14 +979,18 @@ function animate() {
       btnHorn.classList.add('hidden');
       if (btnOjol) btnOjol.classList.add('hidden');
       if (transitBanner) transitBanner.classList.add('hidden');
+      if (missionCard) missionCard.classList.add('hidden');
       setOjolMenuOpen(false);
     }
 
     // 60 FPS lag-free minimap & expanded map rendering (single offscreen drawImage blit!)
     const trafficPos = getTrafficPositions();
-    minimap.draw(playerMotor.state, trafficPos);
+    minimap.draw(playerMotor.state, trafficPos, gpsNavigator.state);
     if (bigmapOpen) {
-      minimap.drawExpanded(bigmapCanvas, playerMotor.state, trafficPos, { zoom: bigmapZoom });
+      minimap.drawExpanded(bigmapCanvas, playerMotor.state, trafficPos, {
+        zoom: bigmapZoom,
+        gpsState: gpsNavigator.state,
+      });
       if (bigmapDistEl) bigmapDistEl.textContent = `YARSI: ${minimap.getDistanceToYarsi(playerMotor.state)} m`;
       if (bigmapStatusEl) {
         bigmapStatusEl.textContent =
@@ -868,6 +1018,7 @@ function animate() {
     btnHorn.classList.add('hidden');
     if (btnOjol) btnOjol.classList.add('hidden');
     if (transitBanner) transitBanner.classList.add('hidden');
+    if (missionCard) missionCard.classList.add('hidden');
     setOjolMenuOpen(false);
     soundEngine.updateTrafficSound(0, 0, null, false);
     if (bigmapOpen) setBigmapOpen(false);

@@ -101,6 +101,32 @@
       </div>
     </section>
 
+    <!-- Minimalist Top-Right Mission & GPS Tracker Card -->
+    <aside id="mission-card" class="mission-card" aria-label="Navigasi GPS & Misi">
+      <div class="mission-top">
+        <span id="mission-tag" class="mission-tag">MISI KULIAH</span>
+        <div class="mission-top-right">
+          <span id="mission-timer" class="mission-timer">03:00</span>
+          <button id="btn-clear-gps" class="mission-close" title="Hapus jalur GPS">×</button>
+        </div>
+      </div>
+      <div id="mission-title" class="mission-title">Universitas YARSI</div>
+      <div class="mission-meta">
+        <span id="mission-dist">0 m</span>
+        <span class="mission-sep">·</span>
+        <button id="btn-mission-next" class="mission-link">Ganti Tujuan</button>
+      </div>
+    </aside>
+
+    <!-- Celebratory Arrival Toast -->
+    <div id="mission-toast" class="mission-toast hidden" role="status">
+      <div class="toast-body">
+        <strong id="toast-title">Sampai di Universitas YARSI!</strong>
+        <span id="toast-sub">Kuliah tepat waktu</span>
+      </div>
+      <button id="btn-toast-next" class="btn-mini">Lanjut</button>
+    </div>
+
     <!-- Clean Wide Overview Map Modal (toggled with [M]) -->
     <div id="bigmap-overlay" class="bigmap-overlay hidden" role="dialog" aria-label="Peta Wilayah">
       <div class="bigmap-card">
@@ -121,11 +147,17 @@
             <button id="btn-close-bigmap" class="btn-close">Tutup <kbd>M</kbd></button>
           </div>
         </div>
+        <div class="bigmap-gps-bar">
+          <span class="gps-bar-label">Set GPS:</span>
+          <div id="bigmap-gps-presets" class="gps-preset-list"></div>
+          <span class="gps-bar-hint">atau klik langsung pada peta</span>
+        </div>
         <div class="bigmap-viewport">
-          <canvas id="bigmap-canvas" width="820" height="490"></canvas>
+          <canvas id="bigmap-canvas" width="820" height="490" title="Klik pada peta untuk pasang pin GPS"></canvas>
         </div>
         <div class="bigmap-legend">
           <span><i class="dot dot-player"></i> Pemain</span>
+          <span><i class="dot dot-gps"></i> Jalur GPS</span>
           <span><i class="dot dot-yarsi"></i> Univ. YARSI</span>
           <span><i class="dot dot-rs"></i> RS YARSI</span>
           <span><i class="dot dot-halte"></i> Halte YARSI</span>

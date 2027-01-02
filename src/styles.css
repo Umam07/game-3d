@@ -794,6 +794,191 @@ canvas {
   color: var(--text-muted);
 }
 
+/* === Mission & GPS Tracker Card + Arrival Toast === */
+.mission-card {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  width: 228px;
+  background: var(--bg-glass-strong);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  border-radius: 13px;
+  padding: 10px 12px;
+  z-index: 10;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+
+.mission-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.mission-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #22d3ee;
+  text-transform: uppercase;
+}
+
+.mission-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mission-timer {
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  color: #fde68a;
+  background: rgba(250, 204, 21, 0.14);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+.mission-close {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.mission-close:hover {
+  color: var(--text-main);
+}
+
+.mission-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.mission-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+#mission-dist {
+  font-weight: 600;
+  color: #bae6fd;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.mission-sep {
+  opacity: 0.45;
+}
+
+.mission-link {
+  border: none;
+  background: transparent;
+  color: #7dd3fc;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mission-link:hover {
+  text-decoration: underline;
+}
+
+.mission-toast {
+  position: fixed;
+  top: 118px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(34, 197, 94, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  z-index: 20;
+}
+
+.toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toast-body strong {
+  font-size: 13.5px;
+  color: #86efac;
+}
+
+.toast-body span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.bigmap-gps-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 2px 4px;
+}
+
+.gps-bar-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #22d3ee;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.gps-preset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gps-preset-btn {
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: rgba(34, 211, 238, 0.1);
+  color: #e0f2fe;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.gps-preset-btn:hover,
+.gps-preset-btn.active {
+  background: rgba(34, 211, 238, 0.28);
+  border-color: #22d3ee;
+}
+
+.gps-bar-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+#bigmap-canvas {
+  cursor: crosshair;
+}
+
+.dot-gps { background: #22d3ee; }
+
 @media (max-width: 640px) {
   .brand p {
     display: none;
@@ -812,5 +997,14 @@ canvas {
   .ojol-menu {
     bottom: 205px;
     width: 236px;
+  }
+  .mission-card {
+    width: 186px;
+    top: 64px;
+    right: 10px;
+    padding: 8px 10px;
+  }
+  .gps-bar-hint {
+    display: none;
   }
 }
